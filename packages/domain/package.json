@@ -1,0 +1,22 @@
+{
+  "name": "@yajai/domain",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pure YaJai rules: round timing, escalation ladder, auto-close, pill slots and adherence",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@yajai/contract": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

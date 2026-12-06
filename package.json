@@ -9,6 +9,8 @@
     "dev": "pnpm --filter @yajai/web-prototype dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "preview": "pnpm --filter @yajai/web-prototype preview"
+    "preview": "pnpm --filter @yajai/web-prototype preview",
+    "dev:app": "pnpm --filter @yajai/web-app dev",
+    "test": "pnpm -r test"
   }
 }
