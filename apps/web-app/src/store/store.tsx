@@ -3,7 +3,7 @@ import {
   PILL_SLOTS, ROUND_KEYS, roundId, type Medication, type RefillState, type Patient, type RoundKey, type RoundRecord, type SkipReason,
 } from '@yajai/contract';
 import {
-  addDays, addMinutes, at, dateKey, escalationSteps, missedStreak, parseDateKey, refillPlan, slotInfo, startOfDay,
+  addDays, addMinutes, at, required, dateKey, escalationSteps, missedStreak, parseDateKey, refillPlan, slotInfo, startOfDay,
   viewRound, type RoundView,
 } from '@yajai/domain';
 import { DEMO_START_MIN, ME, makeSeed, type AppData } from './seed';
@@ -40,7 +40,9 @@ interface Store {
   now: Date;
   today: Date;
   me: string;
+  /** Patient by id; throws if missing. Use findPatient for ids that come from the URL. */
   patient: (id: string) => Patient;
+  findPatient: (id: string) => Patient | undefined;
   memberName: (patientId: string, memberId?: string) => string;
   medsOf: (patientId: string) => Medication[];
   roundsWithMeds: (patientId: string) => RoundKey[];
@@ -86,7 +88,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const store = useMemo<Store>(() => {
-    const patient = (id: string) => data.patients.find((p) => p.id === id)!;
+    const patient = (id: string) => required(data.patients.find((p) => p.id === id), `patient ${id}`);
     const memberName = (pid: string, mid?: string) => {
       if (!mid) return 'ระบบ';
       if (mid === ME) return 'น้องเอ';
@@ -168,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
 
     return {
-      data, now, today, me: ME, patient, memberName, medsOf, roundsWithMeds, dayRounds, round, urgent, activity, refill,
+      data, now, today, me: ME, patient, findPatient: (id) => data.patients.find((p) => p.id === id), memberName, medsOf, roundsWithMeds, dayRounds, round, urgent, activity, refill,
       setClock: (min) => setData((d) => ({ ...d, clockMin: Math.max(6 * 60, Math.min(23 * 60 + 59, Math.round(min))) })),
       setActivePatient: (id) => setData((d) => ({ ...d, activePatientId: id })),
       // a caregiver pressing "กินแล้ว (ลืมกด)" is always recorded as confirmed by that caregiver

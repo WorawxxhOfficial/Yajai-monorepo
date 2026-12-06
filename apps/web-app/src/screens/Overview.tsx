@@ -1,5 +1,5 @@
 import { ROUND_LABEL, type Patient } from '@yajai/contract';
-import { escalationSteps, fmtTime, parseDateKey, refillDueDate, refillPlan, stepFired, THAI_DAY_LONG } from '@yajai/domain';
+import { escalationSteps, fmtTime, required, parseDateKey, refillDueDate, refillPlan, stepFired, THAI_DAY_LONG } from '@yajai/domain';
 import { go } from '../router';
 import { useStore, type DayRound } from '../store/store';
 import { Avatar, PageHead, roundChipText } from '../ui/parts';
@@ -50,7 +50,7 @@ function PatientCard({ patientId }: { patientId: string }) {
           <button type="button" className="btn primary block" onClick={() => go(`/round/${patientId}/${alerting.date}/${alerting.round}`)}>จัดการรอบนี้</button>
         </div>
       ) : (
-        <p className="muted small">วันนี้กินครบ {done}/{due} รอบ{due < rounds.length ? ` · รอบถัดไป ${fmtTime(rounds.find((r) => r.state === 'upcoming')!.start)}` : ''}</p>
+        <p className="muted small">วันนี้กินครบ {done}/{due} รอบ{due < rounds.length ? ` · รอบถัดไป ${fmtTime(required(rounds.find((r) => r.state === 'upcoming'), 'upcoming round').start)}` : ''}</p>
       )}
 
       <div className="chips4">

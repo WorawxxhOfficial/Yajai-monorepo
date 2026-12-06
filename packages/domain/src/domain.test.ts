@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ESCALATION, DEFAULT_SCHEDULE } from '@yajai/contract';
 import {
   adherence, escalationSteps, missedStreak, refillPlan, remainingRounds, roundCloseAt, slotFor, slotInfo,
-  slotStates, takenOutcome, viewRound, fmtTime, at, inWindow,
+  slotStates, takenOutcome, viewRound, fmtTime, at, inWindow, required,
 } from './index';
 
 const day = new Date(2026, 11, 6); // Sunday 6 Dec 2026
@@ -81,5 +81,16 @@ describe('slots', () => {
 describe('stats', () => {
   it('ignores skipped and open rounds', () => {
     expect(adherence(['on_time', 'late', 'confirmed', 'missed', 'skipped', 'alerting'])).toEqual({ taken: 3, total: 4, percent: 75 });
+  });
+});
+
+describe('required', () => {
+  it('returns present values, including falsy ones', () => {
+    expect(required(0, 'zero')).toBe(0);
+    expect(required('', 'empty')).toBe('');
+  });
+  it('throws with the name of the missing value', () => {
+    expect(() => required(undefined, 'patient malee')).toThrow('Missing required value: patient malee');
+    expect(() => required(null, 'root element')).toThrow('root element');
   });
 });

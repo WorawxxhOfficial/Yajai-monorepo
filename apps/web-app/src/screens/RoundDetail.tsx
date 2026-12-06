@@ -4,7 +4,7 @@ import {
 import { escalationSteps, fmtTime, parseDateKey, slotFor, stepFired, THAI_DAY_LONG, type EscalationStep } from '@yajai/domain';
 import { back } from '../router';
 import { useStore } from '../store/store';
-import { TopBar, toast } from '../ui/parts';
+import { NotFound, TopBar, toast } from '../ui/parts';
 import { Icon } from '../ui/Icon';
 
 function stepText(step: EscalationStep, short: string, group: string, now: Date, claimed: boolean) {
@@ -23,8 +23,8 @@ function stepText(step: EscalationStep, short: string, group: string, now: Date,
 
 export function RoundDetail({ patientId, date, round }: { patientId: string; date: string; round: RoundKey }) {
   const s = useStore();
-  const p = s.patient(patientId);
-  if (!p) return null;
+  const p = s.findPatient(patientId);
+  if (!p) return <NotFound />;
   const r = s.round(patientId, date, round);
   const day = parseDateKey(date);
   const steps = escalationSteps(day, p.schedule, round, s.data.settings[patientId]);
@@ -35,7 +35,7 @@ export function RoundDetail({ patientId, date, round }: { patientId: string; dat
   const open = r.state === 'alerting' || r.state === 'upcoming';
   const lastFired = [...steps].reverse().find((x) => stepFired(x, s.now));
   const isToday = date === s.data.seedDate;
-  const snoozed = r.snoozedUntil && r.snoozedUntil > s.now;
+  const snoozedUntil = r.snoozedUntil && r.snoozedUntil > s.now ? r.snoozedUntil : null;
   const phone = p.phone ?? '';
 
   const done = (msg: string) => { toast(msg); back('/'); };
@@ -62,7 +62,7 @@ export function RoundDetail({ patientId, date, round }: { patientId: string; dat
             );
           })}
         </ol>
-        {snoozed && <p className="small note-inline"><Icon name="clock" size={16} /> เลื่อนเตือนไว้ถึง {fmtTime(r.snoozedUntil!)}</p>}
+        {snoozedUntil && <p className="small note-inline"><Icon name="clock" size={16} /> เลื่อนเตือนไว้ถึง {fmtTime(snoozedUntil)}</p>}
       </section>
 
       {r.state === 'alerting' && (

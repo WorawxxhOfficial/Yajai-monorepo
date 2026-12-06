@@ -2,14 +2,14 @@ import { ROUND_LABEL } from '@yajai/contract';
 import { fmtTime } from '@yajai/domain';
 import { back, go } from '../router';
 import { useStore } from '../store/store';
-import { toast } from '../ui/parts';
+import { NotFound, toast } from '../ui/parts';
 import { Icon } from '../ui/Icon';
 
 export function Urgent({ patientId }: { patientId: string }) {
   const s = useStore();
-  const p = s.patient(patientId);
+  const p = s.findPatient(patientId);
+  if (!p) return <NotFound />;
   const u = s.urgent(patientId);
-  if (!p) return null;
   if (!u) {
     return (
       <div className="screen urgent-screen calm">

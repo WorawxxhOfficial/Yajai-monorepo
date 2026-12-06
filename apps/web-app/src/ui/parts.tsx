@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ROUND_LABEL, type RoundState } from '@yajai/contract';
 import { fmtTime } from '@yajai/domain';
-import { back } from '../router';
+import { back, go } from '../router';
 import { Icon } from './Icon';
 import { useStore, type DayRound } from '../store/store';
 
@@ -85,6 +85,17 @@ export function PatientSwitch() {
           {p.name}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Shown when a link points at a patient or round that does not exist. */
+export function NotFound() {
+  return (
+    <div className="screen">
+      <TopBar title="ไม่พบข้อมูล" />
+      <p className="muted center">ลิงก์นี้อาจเก่าหรือพิมพ์ผิด</p>
+      <button type="button" className="btn primary block" onClick={() => go('/')}>กลับหน้าภาพรวม</button>
     </div>
   );
 }
