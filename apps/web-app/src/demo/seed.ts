@@ -2,7 +2,7 @@ import {
   DEFAULT_ESCALATION, DEFAULT_SCHEDULE, type DateKey, type EscalationSettings, type RoundKey,
 } from '@yajai/contract';
 import { addDays, addMinutes, at, dateKey, roundStart, slotFor } from '@yajai/domain';
-import type { DeviceStatus, Medication, Patient, RefillState, RoundRecord } from './demoTypes';
+import type { DeviceStatus, Medication, Patient, RefillState, RoundRecord } from './types';
 
 /** Sample data based on the persona in the proposal (§2) and the screens in the App Design. */
 
