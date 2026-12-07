@@ -175,3 +175,17 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
   response: jsonb('response'),
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.userId, t.key] }), index('idempotency_keys_created_idx').on(t.createdAt)]);
+
+/** Urgent alerts (BRD 4.6). The worker raises them (phase 4); an ack is remembered by the streak's newest missed round. */
+export const urgentAlerts = pgTable('urgent_alerts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  /** "YYYY-MM-DD_round" of the newest missed round */
+  lastMissedRound: text('last_missed_round').notNull(),
+  raisedAt: instant('raised_at').notNull(),
+  renotifyCount: smallint('renotify_count').notNull().default(0),
+  ackedBy: uuid('acked_by').references(() => users.id, { onDelete: 'set null' }),
+  ackedAt: instant('acked_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex('urgent_alerts_patient_round_unique').on(t.patientId, t.lastMissedRound)]);

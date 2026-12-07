@@ -12,6 +12,7 @@ import {
   getEscalationSettings, medicationsSince, scheduleOf, type MedicationRow, type PatientForUser,
 } from '../db/repositories/patients';
 import { roundRecordsBetween, type RoundRecordRow } from '../db/repositories/rounds';
+import { findUrgentAlert } from '../db/repositories/urgent';
 import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
@@ -58,7 +59,7 @@ export function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRe
   });
 }
 
-/** Urgent alert derived from the last 7 days (BRD 4.6); acknowledging it arrives with the urgent screen. */
+/** Urgent alert derived from the last 7 days of rounds (BRD 4.6). */
 function urgentFrom(ctx: PatientContext, now: Date, rows: Map<string, RoundRecordRow>): Urgent | null {
   const today = dateKey(now);
   const closed: { id: string; view: RoundView }[] = [];
@@ -82,13 +83,24 @@ function urgentFrom(ctx: PatientContext, now: Date, rows: Map<string, RoundRecor
   };
 }
 
+/** The urgent alert in force now: a missed streak that nobody has acknowledged (BRD 4.6, FR-D3). */
+export async function findUrgent(db: Db, access: PatientForUser, now: Date): Promise<Urgent | null> {
+  const from = addDays(dateKey(now), -URGENT_LOOKBACK_DAYS);
+  const ctx = await loadContext(db, access, from);
+  const rows = await roundRecordsBetween(db, [access.patient.id], from, dateKey(now));
+  const urgent = urgentFrom(ctx, now, new Map(rows.map((r) => [recordKey(r.date, r.round), r])));
+  if (!urgent) return null;
+  const alert = await findUrgentAlert(db, access.patient.id, urgent.lastMissedRound);
+  return alert?.ackedAt ? null : urgent;
+}
+
 /** GET /patients/:id/today: everything the overview needs for one patient (FR-D1-1…4). */
 export async function today(deps: Deps, access: PatientForUser): Promise<TodayResponse> {
   const db = deps.database.db;
   const now = deps.clock.now();
   const date = dateKey(now);
-  const ctx = await loadContext(db, access, addDays(date, -URGENT_LOOKBACK_DAYS));
-  const rows = await roundRecordsBetween(db, [access.patient.id], addDays(date, -URGENT_LOOKBACK_DAYS), date);
+  const ctx = await loadContext(db, access, date);
+  const rows = await roundRecordsBetween(db, [access.patient.id], date, date);
   const byKey = new Map(rows.map((r) => [recordKey(r.date, r.round), r]));
   const names = await userNames(db, userIdsOf(rows));
   const rounds = roundsOn(ctx, date).map((r) => {
@@ -100,7 +112,7 @@ export async function today(deps: Deps, access: PatientForUser): Promise<TodayRe
     date,
     serverTime: now.toISOString(),
     rounds,
-    urgent: urgentFrom(ctx, now, byKey),
+    urgent: await findUrgent(db, access, now),
     device: null,
     stock: null,
   };

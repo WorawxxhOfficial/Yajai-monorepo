@@ -205,3 +205,39 @@ describe('POST .../snooze (BRD 4.4)', () => {
     expect((await act(nongA, 'snooze', D, 'noon')).json().error.code).toBe('ROUND_NOT_OPEN');
   });
 });
+
+describe('POST /patients/:id/urgent/ack (FR-D3-2, BRD 4.6)', () => {
+  const ack = (a: Agent, lastMissedRound: string) =>
+    a.call({ method: 'POST', url: `/api/v1/patients/${pid}/urgent/ack`, headers: idem(), payload: { lastMissedRound } });
+
+  it('records who checked, hides the alert, and remembers it for the same streak', async () => {
+    h.clock.set('2026-12-07', '12:22');
+    expect((await today(nongA)).urgent?.lastMissedRound).toBe('2026-12-07_morning');
+    const res = await ack(khunB, '2026-12-07_morning');
+    expect([res.statusCode, res.json()]).toEqual([200, { ok: true }]);
+    expect((await today(nongA)).urgent).toBeNull();
+    const audit = await h.db.select().from(auditLog).where(eq(auditLog.action, 'urgent.ack'));
+    expect(audit.map((a) => a.actorId)).toEqual([khunB.id]);
+  });
+
+  it('refuses a stale id and a second ack of the same alert', async () => {
+    h.clock.set('2026-12-07', '12:22');
+    expect((await ack(nongA, '2026-12-06_noon')).json().error.code).toBe('URGENT_NOT_ACTIVE');
+    expect((await ack(nongA, '2026-12-07_morning')).statusCode).toBe(200);
+    expect((await ack(khunB, '2026-12-07_morning')).json().error.code).toBe('URGENT_NOT_ACTIVE');
+  });
+
+  it('raises again when the streak grows to a third miss (BRD Q10)', async () => {
+    h.clock.set('2026-12-07', '12:22');
+    await ack(nongA, '2026-12-07_morning');
+    h.clock.set('2026-12-07', '15:00'); // today noon closed missed
+    expect((await today(nongA)).urgent?.lastMissedRound).toBe('2026-12-07_noon');
+  });
+
+  it('is caregiver only (BRD Q6)', async () => {
+    h.clock.set('2026-12-07', '12:22');
+    const patient = await registerAgent(h.app);
+    await addMember(h.db, pid, patient.id, 'patient');
+    expect((await ack(patient, '2026-12-07_morning')).json().error.code).toBe('FORBIDDEN');
+  });
+});
