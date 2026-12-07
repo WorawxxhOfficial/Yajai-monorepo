@@ -34,4 +34,9 @@ export default tseslint.config(
     files: ['public/sw.js', '**/public/sw.js'],
     languageOptions: { globals: globals.serviceworker },
   },
+  {
+    // build helper scripts run on Node
+    files: ['**/scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
 );

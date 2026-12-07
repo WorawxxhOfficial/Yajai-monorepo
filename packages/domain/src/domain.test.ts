@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ESCALATION, DEFAULT_SCHEDULE } from '@yajai/contract';
 import {
   addDays, addMinutes, at, dateKey, daysBetween, dayStart, dueSteps, escalationSteps, fmtTime, fromMinutes, inWindow,
-  isNight, nextRoundStart, required, roundCloseAt, roundsWithMeds, takenOutcome, toMinutes, viewRound, weekday,
+  isNight, medsAt, nextRoundStart, required, roundCloseAt, roundsWithMeds, takenOutcome, toMinutes, viewRound, weekday,
   type RoundFacts,
 } from './index';
 
@@ -123,6 +123,12 @@ describe('round state (BRD 4.1)', () => {
     expect(takenOutcome(at(D, '08:00'), at(D, '08:30'))).toBe('on_time');
     expect(takenOutcome(at(D, '08:00'), at(D, '08:31'))).toBe('late');
     expect(takenOutcome(at(D, '08:00'), at(D, '07:40'))).toBe('on_time');
+  });
+
+  it('counts only medications in effect at the round start', () => {
+    const m = (created: string, archived: string | null) => ({ rounds: ['noon' as const], createdAt: at(D, created), archivedAt: archived ? at(D, archived) : null });
+    const meds = [m('07:00', null), m('12:30', null), m('06:00', '11:00'), m('06:00', '12:00')];
+    expect(medsAt(meds, at(D, '12:00'))).toEqual([meds[0]]);
   });
 
   it('gives rounds without meds no state at all', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ESCALATION, DEFAULT_SCHEDULE, PERMISSIONS } from '@yajai/contract';
 import {
-  activeClaimant, activeUrgent, adherence, applySnoozes, at, can, claimStatus, decideClaim, decideGroupConfirm,
+  activeClaimant, activeUrgent, addMinutes, adherence, canAny, loginLockedUntil, sessionExpiry, sessionNeedsRenewal, applySnoozes, at, can, claimStatus, decideClaim, decideGroupConfirm,
   decideOutcome, decideSnooze, escalationSteps, fmtPercent, fmtTime, groupRoundSummary, isLowStock, isValidSchedule,
   medsForRound, missedStreak, needsGroupCloseMessage, nextSlot, notificationKey, pillsForRound, refillDueDate, refillPlan,
   remainingRounds, shouldNotifyGroupOnTaken, shouldRaiseUrgent, slotFor, slotInfo, slotLoad, slotLoads, slotOfRound,
@@ -347,5 +347,35 @@ describe('permissions (BRD 9.4)', () => {
     expect(can('patient', 'claim')).toBe(false);
     expect(can('group', 'view')).toBe(false);
     expect(Object.keys(PERMISSIONS)).toHaveLength(16);
+  });
+});
+
+describe('login lockout (FR-AUTH-1)', () => {
+  const f = (...mins: number[]) => mins.map((m) => addMinutes(t('10:00'), m));
+  it('locks for 15 minutes after the fifth failure within 15 minutes', () => {
+    expect(loginLockedUntil(f(0, 1, 2, 3), t('10:04'))).toBeNull();
+    expect(loginLockedUntil(f(0, 1, 2, 3, 14), t('10:15'))).toEqual(t('10:29'));
+    expect(loginLockedUntil(f(0, 1, 2, 3, 14), t('10:29'))).toBeNull();
+  });
+  it('does not lock when five failures are spread over more than 15 minutes', () => {
+    expect(loginLockedUntil(f(0, 4, 8, 12, 16), t('10:17'))).toBeNull();
+    expect(loginLockedUntil(f(16, 0, 12, 4, 8, 17), t('10:18'))).toEqual(t('10:32'));
+  });
+});
+
+describe('sessions (FR-AUTH-3)', () => {
+  it('lasts 30 days and renews at most hourly', () => {
+    expect(sessionExpiry(t('10:00'))).toEqual(addMinutes(t('10:00'), 30 * 24 * 60));
+    expect(sessionNeedsRenewal(t('10:00'), t('10:59'))).toBe(false);
+    expect(sessionNeedsRenewal(t('10:00'), t('11:00'))).toBe(true);
+  });
+});
+
+describe('several roles (FR-ONB-1)', () => {
+  it('allows an action when any role allows it', () => {
+    expect(canAny(['caregiver', 'patient'], 'take')).toBe(true);
+    expect(canAny(['caregiver', 'patient'], 'skip')).toBe(true);
+    expect(canAny(['patient'], 'skip')).toBe(false);
+    expect(canAny([], 'view')).toBe(false);
   });
 });

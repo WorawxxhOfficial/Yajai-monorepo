@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ROUND_LABEL, type RoundState } from '@yajai/contract';
+import type { RoundKey, RoundState } from '@yajai/contract';
 import { fmtTime } from '@yajai/domain';
+import { m } from '../messages';
 import { back, go } from '../router';
 import { Icon } from './Icon';
-import { useStore, type DayRound } from '../store/store';
 
 export function Avatar({ initial, tone = 'mint' }: { initial: string; tone?: 'mint' | 'peach' | 'sky' | 'sand' }) {
   return <span className={`avatar avatar-${tone}`} aria-hidden="true">{initial}</span>;
@@ -12,7 +12,7 @@ export function Avatar({ initial, tone = 'mint' }: { initial: string; tone?: 'mi
 export function TopBar({ title, sub, onBack }: { title: string; sub?: string; onBack?: () => void }) {
   return (
     <header className="topbar">
-      <button type="button" className="icon-btn" aria-label="ย้อนกลับ" onClick={onBack ?? (() => back())}>
+      <button type="button" className="icon-btn" aria-label={m.common.back} onClick={onBack ?? (() => back())}>
         <Icon name="back" />
       </button>
       <div className="topbar-text">
@@ -36,16 +36,17 @@ export function PageHead({ eyebrow, title, action }: { eyebrow?: string; title: 
 }
 
 /** Short label for a round chip on the overview card. */
-export function roundChipText(r: DayRound): { top: string; bottom: string; tone: string } {
-  const top = ROUND_LABEL[r.round];
-  switch (r.state) {
-    case 'upcoming': return { top, bottom: fmtTime(r.start), tone: 'muted' };
-    case 'alerting': return { top, bottom: 'ยังไม่กิน', tone: 'alert' };
-    case 'on_time': return { top, bottom: 'กินแล้ว', tone: 'ok' };
-    case 'late': return { top, bottom: 'กินช้า', tone: 'late' };
-    case 'confirmed': return { top, bottom: 'ยืนยันแล้ว', tone: 'ok-soft' };
-    case 'skipped': return { top, bottom: 'ข้าม', tone: 'muted' };
-    case 'missed': return { top, bottom: 'พลาด', tone: 'missed' };
+export function roundChipText(round: RoundKey, state: RoundState, start: Date): { top: string; bottom: string; tone: string } {
+  const top = m.labels.round[round];
+  const c = m.chip;
+  switch (state) {
+    case 'upcoming': return { top, bottom: fmtTime(start), tone: 'muted' };
+    case 'alerting': return { top, bottom: c.notTaken, tone: 'alert' };
+    case 'on_time': return { top, bottom: c.taken, tone: 'ok' };
+    case 'late': return { top, bottom: c.late, tone: 'late' };
+    case 'confirmed': return { top, bottom: c.confirmed, tone: 'ok-soft' };
+    case 'skipped': return { top, bottom: c.skipped, tone: 'muted' };
+    case 'missed': return { top, bottom: c.missed, tone: 'missed' };
   }
 }
 
@@ -73,29 +74,28 @@ export function ToastHost() {
   return text ? <div className="toast" role="status" key={key}>{text}</div> : null;
 }
 
-/** Segmented switch between patients for the per-patient tabs. */
-export function PatientSwitch() {
-  const s = useStore();
-  if (s.data.patients.length < 2) return null;
-  return (
-    <div className="seg" role="tablist" aria-label="เลือกผู้ใช้ยา">
-      {s.data.patients.map((p) => (
-        <button key={p.id} type="button" role="tab" aria-selected={s.data.activePatientId === p.id}
-          className={s.data.activePatientId === p.id ? 'on' : ''} onClick={() => s.setActivePatient(p.id)}>
-          {p.name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Shown when a link points at a patient or round that does not exist. */
 export function NotFound() {
   return (
     <div className="screen">
-      <TopBar title="ไม่พบข้อมูล" />
-      <p className="muted center">ลิงก์นี้อาจเก่าหรือพิมพ์ผิด</p>
-      <button type="button" className="btn primary block" onClick={() => go('/')}>กลับหน้าภาพรวม</button>
+      <TopBar title={m.common.notFoundTitle} />
+      <p className="muted center">{m.common.notFoundBody}</p>
+      <button type="button" className="btn primary block" onClick={() => go('/')}>{m.common.backToOverview}</button>
+    </div>
+  );
+}
+
+/** Loading and error states for a query, so every screen shows them the same way. */
+export function Loading() {
+  return <p className="muted center pad" role="status">{m.common.loading}</p>;
+}
+
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="card center" role="alert">
+      <p className="strong">{m.common.loadFailed}</p>
+      <p className="muted small">{message}</p>
+      <button type="button" className="btn outline" onClick={onRetry}>{m.common.retry}</button>
     </div>
   );
 }

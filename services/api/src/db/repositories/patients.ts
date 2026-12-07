@@ -1,0 +1,117 @@
+/** Patients, their members and escalation settings (BRD 8, FR-ONB-5). */
+import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import {
+  DEFAULT_ESCALATION, type AppRole, type EscalationSettings, type MemberRole, type Schedule,
+} from '@yajai/contract';
+import { required } from '@yajai/domain';
+import type { Db } from '../client';
+import { escalationSettings, medications, patientMembers, patients } from '../schema';
+
+export type PatientRow = typeof patients.$inferSelect;
+export type MedicationRow = typeof medications.$inferSelect;
+
+/** Max patients one user can see; the overview is not paginated (BRD 9.1 lists only). */
+export const PATIENTS_PER_USER_MAX = 50;
+
+const hhmm = (t: string) => t.slice(0, 5);
+
+export const scheduleOf = (p: PatientRow): Schedule => ({
+  morning: hhmm(p.scheduleMorning), noon: hhmm(p.scheduleNoon), evening: hhmm(p.scheduleEvening), bedtime: hhmm(p.scheduleBedtime),
+});
+
+export interface NewPatient {
+  displayName: string;
+  initial: string;
+  age: number | null;
+  phone: string | null;
+  healthNoteEnc: string | null;
+  schedule: Schedule;
+  consentAt: Date;
+  createdBy: string;
+  /** creator is the patient too ("ฉันกินยาเอง") */
+  self: boolean;
+}
+
+/** Create the patient, make the creator a caregiver, and store default escalation settings. */
+export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> {
+  const [inserted] = await db.insert(patients).values({
+    displayName: p.displayName, initial: p.initial, age: p.age, phone: p.phone, healthNoteEnc: p.healthNoteEnc,
+    scheduleMorning: p.schedule.morning, scheduleNoon: p.schedule.noon,
+    scheduleEvening: p.schedule.evening, scheduleBedtime: p.schedule.bedtime,
+    consentAt: p.consentAt, createdBy: p.createdBy, createdAt: p.consentAt, updatedAt: p.consentAt,
+  }).returning();
+  const row = required(inserted, 'inserted patient');
+  await db.insert(patientMembers).values({ patientId: row.id, userId: p.createdBy, role: 'caregiver', isSelf: p.self });
+  const e = DEFAULT_ESCALATION;
+  await db.insert(escalationSettings).values({
+    patientId: row.id, repeatPatient: e.repeatPatient, caregiver: e.caregiver, groupDelay: e.group,
+    finalCaregiver: e.finalCaregiver, closeAfter: e.close, nightStart: e.nightStart, nightEnd: e.nightEnd,
+    hideDrugNames: e.hideDrugNames, notifyGroupOnTaken: e.notifyGroupOnTaken, lowStockRounds: e.lowStockRounds,
+  });
+  return row;
+}
+
+export interface Membership {
+  role: AppRole;
+  /** every role this member holds; a self-caring caregiver is also `patient` */
+  roles: MemberRole[];
+}
+
+const rolesOf = (m: { role: AppRole; isSelf: boolean }): MemberRole[] =>
+  (m.isSelf && m.role === 'caregiver' ? ['caregiver', 'patient'] : [m.role]);
+
+export interface PatientForUser {
+  patient: PatientRow;
+  membership: Membership;
+}
+
+/** Patients the user is a member of, oldest first. */
+export async function listPatientsForUser(db: Db, userId: string): Promise<PatientForUser[]> {
+  const rows = await db.select({ p: patients, m: patientMembers }).from(patientMembers)
+    .innerJoin(patients, eq(patients.id, patientMembers.patientId))
+    .where(eq(patientMembers.userId, userId))
+    .orderBy(asc(patients.createdAt), asc(patients.id))
+    .limit(PATIENTS_PER_USER_MAX);
+  return rows.map((r) => ({ patient: r.p, membership: { role: r.m.role, roles: rolesOf(r.m) } }));
+}
+
+/** One patient, only if the user is a member; null otherwise (callers answer 404, never 403). */
+export async function findPatientForUser(db: Db, patientId: string, userId: string): Promise<PatientForUser | null> {
+  const [r] = await db.select({ p: patients, m: patientMembers }).from(patientMembers)
+    .innerJoin(patients, eq(patients.id, patientMembers.patientId))
+    .where(and(eq(patientMembers.patientId, patientId), eq(patientMembers.userId, userId))).limit(1);
+  return r ? { patient: r.p, membership: { role: r.m.role, roles: rolesOf(r.m) } } : null;
+}
+
+export async function getEscalationSettings(db: Db, patientId: string): Promise<EscalationSettings> {
+  const map = await getEscalationSettingsMany(db, [patientId]);
+  return map.get(patientId) ?? DEFAULT_ESCALATION;
+}
+
+/** Settings for several patients in one query. */
+export async function getEscalationSettingsMany(db: Db, patientIds: readonly string[]): Promise<Map<string, EscalationSettings>> {
+  if (patientIds.length === 0) return new Map();
+  const rows = await db.select().from(escalationSettings).where(inArray(escalationSettings.patientId, [...patientIds]));
+  return new Map(rows.map((r) => [r.patientId, {
+    repeatPatient: r.repeatPatient, caregiver: r.caregiver, group: groupDelay(r.groupDelay),
+    finalCaregiver: r.finalCaregiver, close: r.closeAfter, nightStart: hhmm(r.nightStart), nightEnd: hhmm(r.nightEnd),
+    hideDrugNames: r.hideDrugNames, notifyGroupOnTaken: r.notifyGroupOnTaken, lowStockRounds: r.lowStockRounds,
+  }]));
+}
+
+/** The column has a CHECK (20, 30, 45); anything else means the database was edited by hand. */
+function groupDelay(v: number): EscalationSettings['group'] {
+  if (v === 20 || v === 30 || v === 45) return v;
+  throw new Error(`escalation_settings.group_delay has an invalid value: ${v}`);
+}
+
+/**
+ * Medications of several patients that were in effect at some point since `since` (archived ones
+ * included), in one query. `medsAt` in the domain picks the ones that count for each round.
+ */
+export async function medicationsSince(db: Db, patientIds: readonly string[], since: Date): Promise<MedicationRow[]> {
+  if (patientIds.length === 0) return [];
+  return db.select().from(medications)
+    .where(and(inArray(medications.patientId, [...patientIds]), or(isNull(medications.archivedAt), gt(medications.archivedAt, since))))
+    .orderBy(asc(medications.createdAt));
+}

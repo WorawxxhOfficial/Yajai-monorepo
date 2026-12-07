@@ -1,0 +1,12 @@
+/** Everything a route or service needs, built once in `main.ts` (or by the test harness). */
+import type { Clock } from './clock';
+import type { FieldCipher } from './crypto';
+import type { Database } from './db/client';
+import type { Env } from './env';
+
+export interface Deps {
+  env: Env;
+  database: Database;
+  clock: Clock;
+  cipher: FieldCipher;
+}
