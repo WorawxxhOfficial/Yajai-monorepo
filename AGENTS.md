@@ -34,7 +34,10 @@ Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kep
   `services/api/scripts/ops.ts` — operator commands (`reset-password`, `list-devices`, `export-patient`).
 - `deploy/` — production stack (`compose.yml`, `Caddyfile`, `.env.example`, `backup/`); runbook in [`docs/DEPLOY.md`](docs/DEPLOY.md),
   smoke test `scripts/smoke.sh`. Images: `services/api/Dockerfile`, `apps/web-app/Dockerfile` (build from the repo root).
-- Planned (BRD 7.2): `firmware/yajai-online`.
+- `firmware/yajai-online` — ESP32 Arduino sketch (BRD 11; versions pinned in `sketch.yaml`). Pure logic in `yajai_core.*`
+  (no Arduino calls), checked against `packages/domain` and the device schemas by `pnpm firmware-check`; pins and
+  timing only in `config.h`; NVS in `store.*`; pins in `hardware.*`; round state machine in `dispenser.*` (core 1);
+  network task in `net.*` (core 0). `secrets.h` comes from `provision-device` and is never committed.
 
 ## Conventions
 
@@ -61,6 +64,7 @@ Every line here becomes a pattern later agents copy. Build it right the first ti
 | Type check | `pnpm typecheck` |
 | Test | `pnpm test` |
 | Build | `pnpm build` |
+| Firmware | `pnpm firmware-check` (needs `g++`); `arduino-cli compile --profile yajai firmware/yajai-online` (CI) |
 | Everything | `pnpm check` (run before every commit) |
 | e2e (Playwright + axe, 390 and 1280 px) | `pnpm e2e` (needs Postgres; see `apps/web-app/playwright.config.ts`) |
 | Review gate | `scripts/no-bad-seed/codex-gate.sh --uncommitted` |
