@@ -9,11 +9,10 @@
  * The password comes only from the environment; it is never stored in the repo.
  */
 import {
-  API_PREFIX, ApiErrorBodySchema, IDEMPOTENCY_HEADER, MedicationListSchema, MedicationSaveResponseSchema, MeSchema, PatientListSchema, PatientSchema,
-  SESSION_COOKIE, type MedicationBody,
+  ApiErrorBodySchema, MedicationListSchema, MedicationSaveResponseSchema, MeSchema, PatientListSchema, PatientSchema, type MedicationBody,
 } from '@yajai/contract';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { ScriptClient } from './apiClient';
 
 const EnvSchema = z.object({
   SEED_URL: z.string().url().default('http://localhost:5180'),
@@ -30,35 +29,8 @@ const SAMPLE_MEDS: MedicationBody[] = [
   { name: 'ยาช่วยนอนหลับ', perDose: 1, rounds: ['bedtime'], food: 'none', note: 'ตามแพทย์สั่ง' },
 ];
 
-class Client {
-  private cookie = '';
-  constructor(private readonly base: string) {}
-
-  /** One API call; answers the status and JSON body, keeping the session cookie. */
-  async call(method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
-    const res = await fetch(`${this.base.replace(/\/$/, '')}${API_PREFIX}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        ...(method === 'GET' ? {} : { [IDEMPOTENCY_HEADER]: randomUUID() }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const set = res.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
-    if (set) this.cookie = set.split(';')[0] ?? '';
-    return { status: res.status, json: await res.json() };
-  }
-
-  async ok<S extends z.ZodType>(schema: S, method: string, path: string, body?: unknown): Promise<z.infer<S>> {
-    const r = await this.call(method, path, body);
-    if (r.status >= 300) throw new Error(`${method} ${path} answered ${r.status}: ${JSON.stringify(r.json)}`);
-    return schema.parse(r.json);
-  }
-}
-
 /** Register, or log in when the email is already taken. */
-async function signIn(api: Client, env: z.infer<typeof EnvSchema>): Promise<z.infer<typeof MeSchema>> {
+async function signIn(api: ScriptClient, env: z.infer<typeof EnvSchema>): Promise<z.infer<typeof MeSchema>> {
   const reg = await api.call('POST', '/auth/register', { email: env.TEST_EMAIL, password: env.TEST_PASSWORD, displayName: env.TEST_NAME });
   if (reg.status === 201) return MeSchema.parse(reg.json);
   const err = ApiErrorBodySchema.safeParse(reg.json);
@@ -68,7 +40,7 @@ async function signIn(api: Client, env: z.infer<typeof EnvSchema>): Promise<z.in
 
 async function main(): Promise<void> {
   const env = EnvSchema.parse(process.env);
-  const api = new Client(env.SEED_URL);
+  const api = new ScriptClient(env.SEED_URL);
   const me = await signIn(api, env);
   const { items } = await api.ok(PatientListSchema, 'GET', '/patients');
   const patient = items.find((p) => p.displayName === PATIENT_NAME)

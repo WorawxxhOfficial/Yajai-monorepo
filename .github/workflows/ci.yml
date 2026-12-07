@@ -1,5 +1,5 @@
 # CI per BRD 12.3. Every PR must pass before merge.
-# Phase 6 adds the docker build job, phase 7 adds `arduino-cli compile`.
+# Phase 7 adds `arduino-cli compile`.
 name: CI
 
 on:
@@ -55,3 +55,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @yajai/web-app exec playwright install --with-deps chromium
       - run: pnpm e2e
+
+  docker:
+    # BRD 12.3: the production images must build (they are not pushed anywhere)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f services/api/Dockerfile -t yajai-api .
+      - run: docker build -f apps/web-app/Dockerfile -t yajai-web .
+      - name: compose file is valid with the example settings
+        working-directory: deploy
+        run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci/' .env && docker compose config --quiet

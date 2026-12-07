@@ -1,0 +1,16 @@
+# Everything the images do not need; keeps secrets and local state out of the build context
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+**/test-results
+**/playwright-report
+.git
+.github
+.no-bad-seed
+**/.env
+**/.env.*
+!**/.env.example
+**/secrets.h
+**/provisioned
+firmware
