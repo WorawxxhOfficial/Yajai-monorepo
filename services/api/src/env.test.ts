@@ -70,3 +70,10 @@ describe('env for Google sign-in (FR-AUTH-2)', () => {
     });
   });
 });
+
+describe('empty values (deploy/.env.example)', () => {
+  it('treats NAME= as not set, so optional features stay off and required ones are reported', () => {
+    expect(parseEnv({ ...good, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', VAPID_PUBLIC_KEY: ' ' }).google).toBeNull();
+    expect(() => parseEnv({ ...good, SESSION_SECRET: '' })).toThrow('SESSION_SECRET');
+  });
+});

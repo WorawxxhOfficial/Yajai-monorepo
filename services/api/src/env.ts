@@ -69,7 +69,9 @@ export class EnvError extends Error {}
 
 /** Parse the environment; throws EnvError listing every bad variable by name. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = EnvSchema.safeParse(source);
+  // `NAME=` in an env file means "not set" (deploy/.env.example leaves optional values empty)
+  const given = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v.trim() !== ''));
+  const result = EnvSchema.safeParse(given);
   if (result.success) return result.data;
   const lines = result.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
   throw new EnvError(`Invalid environment:\n${lines.join('\n')}`);
