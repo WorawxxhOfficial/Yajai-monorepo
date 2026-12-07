@@ -11,7 +11,10 @@ The team is three M.4 students and a teacher with no tech background; the softwa
 ## Layout
 
 - `apps/web-prototype` — React 19 + TypeScript (strict) + Vite + three.js. Team-facing prototype web.
-- `packages/*` — shared code (not created yet). Planned: Firebase contract types, round/escalation logic.
+- `apps/web-app` — caregiver PWA (React + TS + Vite), mock data in localStorage, hash router, demo clock bar.
+- `packages/contract` — shared types for app, firmware contract (Firebase RTDB paths) and LINE bot.
+- `packages/domain` — pure rules: round timing, escalation ladder, slots, adherence. Unit-tested with vitest.
+  Screens must derive states from these functions, never hard-code them.
 
 ## Conventions
 

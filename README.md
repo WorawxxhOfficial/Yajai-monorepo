@@ -9,7 +9,10 @@
 apps/
   web-prototype/   เว็บโชว์ต้นแบบ (React + TypeScript + Vite + three.js)
                    หน้าแรก: Exploded View ของตัวเครื่อง แยกชิ้นส่วน + จำลองการจ่ายยา
-packages/          (ยังว่าง) ที่สำหรับโค้ดที่ใช้ร่วมกัน เช่น contract ของ Firebase, กติกาการแจ้งเตือน
+  web-app/         เว็บแอป (PWA) ฝั่งผู้ดูแล · ตอนนี้ใช้ข้อมูลจำลอง ติดตั้งลงหน้าจอโฮมได้
+packages/
+  contract/        ชนิดข้อมูลที่แอป เครื่อง และ LINE bot ใช้ร่วมกัน (path ของ Firebase)
+  domain/          กติกาของระบบ: เวลารอบ ขั้นการแจ้งเตือน ช่องยา สถิติ (มี unit test)
 ```
 
 แผนถัดไป: `apps/mobile` (Expo), `services/server` (ตัวจับเวลา + LINE webhook บนเซิร์ฟเวอร์ Linux), `firmware/` (ESP32)
@@ -21,6 +24,8 @@ packages/          (ยังว่าง) ที่สำหรับโค้�
 ```bash
 pnpm install
 pnpm dev          # เปิดเว็บต้นแบบที่ http://localhost:5173
+pnpm dev:app      # เปิดเว็บแอปผู้ดูแลที่ http://localhost:5180
+pnpm test         # รัน unit test ของกติกา
 pnpm build        # typecheck + build ทุกแอป
 pnpm preview      # เปิดไฟล์ที่ build แล้ว
 ```
@@ -31,3 +36,12 @@ pnpm preview      # เปิดไฟล์ที่ build แล้ว
 - ข้อมูลชิ้นส่วนทั้ง 11 ชิ้นอยู่ที่ `apps/web-prototype/src/exploded/parts.ts` แก้คำอธิบายหรือสเปกได้ที่ไฟล์นี้ไฟล์เดียว
 - โมเดลและแอนิเมชันอยู่ที่ `DeviceScene.ts` ส่วนวัสดุอยู่ที่ `materials.ts`
 - ฟอนต์: Inter (ตัวอักษรละติน) + Anuphan (ตัวอักษรไทย) โหลดจากแพ็กเกจ ไม่ต้องต่อเน็ต
+
+## Web app · ฝั่งผู้ดูแล (PWA)
+
+- หน้าจอ: ภาพรวม, รายละเอียดรอบ (ยืนยันแทน / เลื่อนเตือน / ข้ามรอบ), แจ้งด่วนพลาด 2 รอบติด, ตารางยา + ถาด 7×4,
+  เพิ่ม/แก้ยา, เติมยาทีละช่อง, ประวัติ 7 วัน, ตั้งค่า
+- ข้อมูลจำลองเก็บใน localStorage และสร้างใหม่ทุกวัน ปุ่ม “เวลาจำลอง” ด้านบนใช้กระโดดไปช่วงที่น่าสนใจ
+  (12:22 = รอบกลางวันกำลังเตือน, 21:05 = พลาด 2 รอบติดเกิดแจ้งด่วน)
+- สถานะทุกอย่างคำนวณจาก `packages/domain` ไม่มีการเขียนสถานะตายตัวในหน้าจอ
+- Deploy บน Vercel: สร้างโปรเจกต์ใหม่ ตั้ง Root Directory = `apps/web-app` (ใช้ `apps/web-app/vercel.json`)
