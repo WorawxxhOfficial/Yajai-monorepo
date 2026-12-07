@@ -16,6 +16,7 @@
     "reset-password": "tsx scripts/ops.ts reset-password",
     "list-devices": "tsx scripts/ops.ts list-devices",
     "export-patient": "tsx scripts/ops.ts export-patient",
+    "firmware-check": "tsx scripts/firmware-check.ts",
     "seed-test-account": "tsx scripts/seed-test-account.ts"
   },
   "dependencies": {

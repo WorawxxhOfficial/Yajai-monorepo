@@ -1,5 +1,4 @@
 # CI per BRD 12.3. Every PR must pass before merge.
-# Phase 7 adds `arduino-cli compile`.
 name: CI
 
 on:
@@ -67,3 +66,24 @@ jobs:
       - name: compose file is valid with the example settings
         working-directory: deploy
         run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci/' .env && docker compose config --quiet
+
+  firmware:
+    # BRD 11: the sketch compiles with the pinned core and libraries, and its pure logic agrees with the server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm firmware-check
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.1.1
+      - name: compile with the example secrets (real ones come from provision-device)
+        run: |
+          cp firmware/yajai-online/secrets.h.example firmware/yajai-online/secrets.h
+          arduino-cli compile --profile yajai --warnings default firmware/yajai-online
