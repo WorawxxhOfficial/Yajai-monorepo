@@ -333,6 +333,7 @@ docs/
 | `pairing_requests` | device_id, patient_id, user_id, expires_at, confirmed_at | |
 | `device_commands` | device_id, type, payload, created_at, delivered_at, acked_at, expires_at, result | |
 | `device_events` | device_id, boot_id, seq, type, payload, occurred_at, received_at | unique(device_id, boot_id, seq) |
+| `patient_schedules` | patient_id, effective_at, morning, noon, evening, bedtime, created_by | ทุกครั้งที่แก้เวลารอบ; รอบที่เริ่มไปแล้วใช้เวลาเดิม (FR-SET-2) |
 | `escalation_settings` | patient_id (PK), repeat_patient, caregiver, group_delay (20/30/45), final_caregiver, close_after, night_start, night_end, hide_drug_names, notify_group_on_taken | ค่าเริ่มต้นตาม `DEFAULT_ESCALATION` |
 | `push_subscriptions` | user_id, endpoint (unique), p256dh, auth, user_agent | |
 | `audit_log` | actor_type, actor_id, action, target_type, target_id, details (jsonb ห้ามมีโน้ตสุขภาพ), at | append-only |
@@ -472,3 +473,4 @@ API ตรวจ env ด้วย zod ตอนเริ่ม ขาดตั�
 | Q12 | สมัครด้วยอีเมลที่มีอยู่แล้วตอบอะไร (FR-AUTH-1) | ตอบ `EMAIL_TAKEN` ข้อความกลางๆ "ใช้อีเมลนี้สมัครไม่ได้" มี rate limit; หน้าเข้าสู่ระบบไม่บอกเลยว่าอีเมลมีอยู่ |
 | Q13 | ผู้ดูแลหลายคน "เลื่อน 15 นาที 1 ครั้งต่อรอบ" นับรวมหรือต่อคน (4.4) | นับรวมทุกผู้ดูแล 1 ครั้งต่อรอบ |
 | Q14 | คนที่เป็นทั้งผู้ใช้ยาและผู้ดูแลของตัวเอง (ฉันกินยาเอง) กดเลื่อนเตือนจากแอปฝั่งผู้ดูแล ใช้กฎไหน (4.4) | ใช้กฎผู้ดูแล (15 นาที 1 ครั้ง) จากแอปผู้ดูแล; โหมดผู้ใช้ยา (phase 5) ใช้กฎผู้ใช้ยา |
+| Q15 | แก้เวลารอบระหว่างวัน แล้วรอบที่เริ่มไปแล้วกับรอบที่ยังไม่เริ่มห่างกันไม่ถึง 60 นาที ทำอย่างไร (FR-SET-2) | ไม่ให้บันทึก ตอบ `SCHEDULE_INVALID` พร้อมรอบที่ชนกัน; ประวัติเวลาเก็บในตาราง `patient_schedules` |

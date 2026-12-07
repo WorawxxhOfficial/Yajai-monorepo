@@ -189,3 +189,19 @@ export const urgentAlerts = pgTable('urgent_alerts', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [uniqueIndex('urgent_alerts_patient_round_unique').on(t.patientId, t.lastMissedRound)]);
+
+/**
+ * Every saved schedule of a patient (FR-SET-2). A change applies from the next round that has not started,
+ * so past rounds need the times they had; `patients.schedule_*` mirrors the newest version.
+ */
+export const patientSchedules = pgTable('patient_schedules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  effectiveAt: instant('effective_at').notNull(),
+  morning: time('morning').notNull(),
+  noon: time('noon').notNull(),
+  evening: time('evening').notNull(),
+  bedtime: time('bedtime').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, (t) => [index('patient_schedules_patient_idx').on(t.patientId, t.effectiveAt)]);

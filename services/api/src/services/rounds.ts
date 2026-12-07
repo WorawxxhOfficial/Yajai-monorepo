@@ -4,12 +4,12 @@ import {
   type TodayResponse, type Urgent,
 } from '@yajai/contract';
 import {
-  addDays, dateKey, dayStart, escalationSteps, medsAt, pillsForRound, roundStart, urgentCandidate,
-  viewRound, type RoundView,
+  addDays, dateKey, dayStart, escalationSteps, medsAt, pillsForRound, roundStart, scheduleOn, urgentCandidate,
+  viewRound, type RoundView, type ScheduleVersion,
 } from '@yajai/domain';
 import type { Db } from '../db/client';
 import {
-  getEscalationSettings, medicationsSince, scheduleOf, type MedicationRow, type PatientForUser,
+  getEscalationSettings, medicationsSince, scheduleVersions, type MedicationRow, type PatientForUser,
 } from '../db/repositories/patients';
 import { roundRecordsBetween, type RoundRecordRow } from '../db/repositories/rounds';
 import { findUrgentAlert } from '../db/repositories/urgent';
@@ -25,20 +25,22 @@ export interface PatientContext {
   access: PatientForUser;
   meds: MedicationRow[];
   settings: EscalationSettings;
+  schedules: ScheduleVersion[];
 }
 
 /** Load what the rules need for rounds on or after `fromDate`. */
 export async function loadContext(db: Db, access: PatientForUser, fromDate: DateKey): Promise<PatientContext> {
-  const [meds, settings] = await Promise.all([
+  const [meds, settings, schedules] = await Promise.all([
     medicationsSince(db, [access.patient.id], dayStart(fromDate)),
     getEscalationSettings(db, access.patient.id),
+    scheduleVersions(db, access.patient.id),
   ]);
-  return { access, meds, settings };
+  return { access, meds, settings, schedules };
 }
 
 /** Medications that count for one round: those in effect at its start (BRD 4.1). */
 export const medsOfRound = (ctx: PatientContext, date: DateKey, round: RoundKey) =>
-  medsAt(ctx.meds, roundStart(date, scheduleOf(ctx.access.patient), round)).filter((m) => m.rounds.includes(round));
+  medsAt(ctx.meds, roundStart(date, scheduleOn(ctx.schedules, date), round)).filter((m) => m.rounds.includes(round));
 
 /** Rounds of a day that have meds; the others have no state at all. */
 const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) => medsOfRound(ctx, date, r).length > 0);
@@ -46,11 +48,11 @@ const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) =
 const recordKey = (date: DateKey, round: RoundKey) => `${date}|${round}`;
 
 export function buildView(ctx: PatientContext, now: Date, date: DateKey, round: RoundKey, row?: RoundRecordRow): RoundView {
-  return viewRound(now, date, scheduleOf(ctx.access.patient), round, ctx.settings, factsOf(row));
+  return viewRound(now, date, scheduleOn(ctx.schedules, date), round, ctx.settings, factsOf(row));
 }
 
 export function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRecordRow | undefined, names: ReadonlyMap<string, string>): RoundViewDto {
-  const steps = escalationSteps(v.date, scheduleOf(ctx.access.patient), v.round, ctx.settings, v.facts.snoozes);
+  const steps = escalationSteps(v.date, scheduleOn(ctx.schedules, v.date), v.round, ctx.settings, v.facts.snoozes);
   return roundViewDto(v, steps, now, {
     pills: pillsForRound(medsOfRound(ctx, v.date, v.round), v.round),
     // the refill cycle (and so the slot number) arrives with refill mode (BRD phase 3)

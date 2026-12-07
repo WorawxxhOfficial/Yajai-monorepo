@@ -1,11 +1,11 @@
 /** Patients, their members and escalation settings (BRD 8, FR-ONB-5). */
-import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import {
   DEFAULT_ESCALATION, type AppRole, type EscalationSettings, type MemberRole, type Schedule,
 } from '@yajai/contract';
-import { required } from '@yajai/domain';
+import { required, type ScheduleVersion } from '@yajai/domain';
 import type { Db } from '../client';
-import { escalationSettings, medications, patientMembers, patients } from '../schema';
+import { escalationSettings, medications, patientMembers, patients, patientSchedules } from '../schema';
 
 export type PatientRow = typeof patients.$inferSelect;
 export type MedicationRow = typeof medications.$inferSelect;
@@ -32,7 +32,7 @@ export interface NewPatient {
   self: boolean;
 }
 
-/** Create the patient, make the creator a caregiver, and store default escalation settings. */
+/** Create the patient, make the creator a caregiver, and store the first schedule and default escalation settings. */
 export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> {
   const [inserted] = await db.insert(patients).values({
     displayName: p.displayName, initial: p.initial, age: p.age, phone: p.phone, healthNoteEnc: p.healthNoteEnc,
@@ -42,6 +42,7 @@ export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> 
   }).returning();
   const row = required(inserted, 'inserted patient');
   await db.insert(patientMembers).values({ patientId: row.id, userId: p.createdBy, role: 'caregiver', isSelf: p.self });
+  await db.insert(patientSchedules).values({ patientId: row.id, effectiveAt: p.consentAt, createdBy: p.createdBy, ...p.schedule });
   const e = DEFAULT_ESCALATION;
   await db.insert(escalationSettings).values({
     patientId: row.id, repeatPatient: e.repeatPatient, caregiver: e.caregiver, groupDelay: e.group,
@@ -114,4 +115,36 @@ export async function medicationsSince(db: Db, patientIds: readonly string[], si
   return db.select().from(medications)
     .where(and(inArray(medications.patientId, [...patientIds]), or(isNull(medications.archivedAt), gt(medications.archivedAt, since))))
     .orderBy(asc(medications.createdAt));
+}
+
+/** Schedules are changed by hand, a few times a year; this bounds the history read per request. */
+export const SCHEDULE_VERSIONS_MAX = 200;
+
+/** Every schedule of a patient, oldest first (FR-SET-2). */
+export async function scheduleVersions(db: Db, patientId: string): Promise<ScheduleVersion[]> {
+  const rows = await db.select().from(patientSchedules).where(eq(patientSchedules.patientId, patientId))
+    .orderBy(desc(patientSchedules.effectiveAt), desc(patientSchedules.createdAt)).limit(SCHEDULE_VERSIONS_MAX);
+  return rows.reverse().map((r) => ({
+    effectiveAt: r.effectiveAt,
+    schedule: { morning: hhmm(r.morning), noon: hhmm(r.noon), evening: hhmm(r.evening), bedtime: hhmm(r.bedtime) },
+  }));
+}
+
+/** Save a new schedule from `at`: a new version plus the current times on the patient row. */
+export async function saveSchedule(tx: Db, patientId: string, schedule: Schedule, at: Date, userId: string): Promise<void> {
+  await tx.insert(patientSchedules).values({ patientId, effectiveAt: at, createdBy: userId, ...schedule });
+  await tx.update(patients).set({
+    scheduleMorning: schedule.morning, scheduleNoon: schedule.noon, scheduleEvening: schedule.evening,
+    scheduleBedtime: schedule.bedtime, updatedAt: at,
+  }).where(eq(patients.id, patientId));
+}
+
+export type EscalationPatch = Partial<Pick<EscalationSettings,
+  'group' | 'hideDrugNames' | 'notifyGroupOnTaken' | 'nightStart' | 'nightEnd' | 'lowStockRounds'>>;
+
+export async function updateEscalationSettings(tx: Db, patientId: string, p: EscalationPatch, at: Date): Promise<void> {
+  await tx.update(escalationSettings).set({
+    groupDelay: p.group, hideDrugNames: p.hideDrugNames, notifyGroupOnTaken: p.notifyGroupOnTaken,
+    nightStart: p.nightStart, nightEnd: p.nightEnd, lowStockRounds: p.lowStockRounds, updatedAt: at,
+  }).where(eq(escalationSettings.patientId, patientId));
 }
