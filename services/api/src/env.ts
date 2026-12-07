@@ -32,6 +32,9 @@ export const EnvSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().min(1).optional(),
   VAPID_PRIVATE_KEY: z.string().min(1).optional(),
   VAPID_SUBJECT: z.string().regex(/^(mailto:|https:)/, 'must start with mailto: or https:').optional(),
+  /** Google sign-in (FR-AUTH-2); without both the Google button is hidden */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 }).superRefine((e, ctx) => {
   const need = (name: keyof typeof e, why: string) => {
     if (!e[name]) ctx.addIssue({ code: 'custom', path: [name], message: `required ${why}` });
@@ -44,6 +47,9 @@ export const EnvSchema = z.object({
   if (prod) for (const n of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] as const) need(n, 'in production');
   const vapid = [e.VAPID_PUBLIC_KEY, e.VAPID_PRIVATE_KEY, e.VAPID_SUBJECT].filter(Boolean).length;
   if (vapid > 0 && vapid < 3) ctx.addIssue({ code: 'custom', path: ['VAPID_PUBLIC_KEY'], message: 'set all three VAPID variables or none' });
+  if (Boolean(e.GOOGLE_CLIENT_ID) !== Boolean(e.GOOGLE_CLIENT_SECRET)) {
+    ctx.addIssue({ code: 'custom', path: ['GOOGLE_CLIENT_ID'], message: 'set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET or neither' });
+  }
 }).transform((e) => ({
   ...e,
   lineMode: e.LINE_MODE ?? (e.NODE_ENV === 'production' ? 'live' as const : 'log' as const),
@@ -52,6 +58,9 @@ export const EnvSchema = z.object({
     : createHmac('sha256', Buffer.from(e.SESSION_SECRET, 'base64')).update('yajai-postback').digest(),
   vapid: e.VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY && e.VAPID_SUBJECT
     ? { publicKey: e.VAPID_PUBLIC_KEY, privateKey: e.VAPID_PRIVATE_KEY, subject: e.VAPID_SUBJECT }
+    : null,
+  google: e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET
+    ? { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET, redirectUri: `${e.PUBLIC_URL.replace(/\/$/, '')}/api/v1/auth/google/callback` }
     : null,
 }));
 export type Env = z.infer<typeof EnvSchema>;

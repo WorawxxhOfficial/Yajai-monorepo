@@ -1,5 +1,5 @@
 /** Users, sessions and login failures (FR-AUTH-1, FR-AUTH-3). */
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../client';
 import { loginFailures, sessions, users } from '../schema';
 
@@ -7,6 +7,23 @@ export type UserRow = typeof users.$inferSelect;
 
 export async function findUserByEmail(db: Db, email: string): Promise<UserRow | null> {
   const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return row ?? null;
+}
+
+export async function findUserByGoogleSub(db: Db, sub: string): Promise<UserRow | null> {
+  const [row] = await db.select().from(users).where(eq(users.googleSub, sub)).limit(1);
+  return row ?? null;
+}
+
+/** Link a Google account to a user who has none yet; returns null when the user already has one. */
+export async function linkGoogleSub(db: Db, userId: string, sub: string): Promise<UserRow | null> {
+  const [row] = await db.update(users).set({ googleSub: sub }).where(and(eq(users.id, userId), isNull(users.googleSub))).returning();
+  return row ?? null;
+}
+
+/** A user who signs in with Google only (no password). Returns null when the sub or email is taken meanwhile. */
+export async function insertGoogleUser(db: Db, u: { googleSub: string; email: string | null; displayName: string }): Promise<UserRow | null> {
+  const [row] = await db.insert(users).values(u).onConflictDoNothing().returning();
   return row ?? null;
 }
 

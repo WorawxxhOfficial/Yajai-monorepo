@@ -8,6 +8,7 @@ import { openPostgres } from './db/client';
 import { DeviceWake } from './deviceWake';
 import { EnvError, parseEnv } from './env';
 import { makeNotifiers } from './notify';
+import { LiveGoogleOidc } from './oidc/google';
 import { Worker } from './worker';
 
 async function main() {
@@ -16,6 +17,7 @@ async function main() {
   const deps = {
     env, database, clock: systemClock, cipher: fieldCipher(env.DATA_ENCRYPTION_KEY), deviceWake: new DeviceWake(), background: new Background(),
     ...makeNotifiers(env, systemClock),
+    google: env.google ? new LiveGoogleOidc(env.google, (url, init) => fetch(url, init)) : null,
   };
   const app = await buildApp(deps);
   const worker = new Worker(deps, app.log.child({ component: 'worker' }));

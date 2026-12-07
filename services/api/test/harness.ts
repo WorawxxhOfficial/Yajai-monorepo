@@ -63,7 +63,7 @@ export async function startHarness(): Promise<Harness> {
   const database = { db, ...healthChecks(db), close: () => pg.close() };
   const deviceWake = new DeviceWake();
   const outbox = new LogNotifier(clock.now);
-  const deps: Deps = { env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY), deviceWake, notifier: outbox, outbox, background: new Background() };
+  const deps: Deps = { env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY), deviceWake, notifier: outbox, outbox, background: new Background(), google: null };
   const app = await buildApp(deps);
   return { app, db, clock, pg, deviceWake, outbox, deps, close: async () => { await app.close(); await pg.close(); } };
 }
