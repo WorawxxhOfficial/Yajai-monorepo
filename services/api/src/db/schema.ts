@@ -1,0 +1,177 @@
+/**
+ * Database tables (BRD section 8). Names are snake_case plural, ids are uuid, every table has
+ * `created_at`, editable tables have `updated_at`. Migrations are generated from this file with
+ * `pnpm --filter @yajai/api db:generate` and never edited by hand.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp,
+  uniqueIndex, uuid,
+} from 'drizzle-orm/pg-core';
+import { ROUND_KEYS, ROUND_OUTCOMES } from '@yajai/contract';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+
+export const roundKey = pgEnum('round_key', ROUND_KEYS);
+export const roundOutcome = pgEnum('round_outcome', ROUND_OUTCOMES);
+export const memberRole = pgEnum('member_role', ['patient', 'caregiver']);
+export const actionChannel = pgEnum('action_channel', ['device', 'app', 'line_private', 'line_group', 'system']);
+export const skipReason = pgEnum('skip_reason', ['doctor', 'hospital', 'away']);
+export const foodTiming = pgEnum('food_timing', ['before', 'after', 'none']);
+export const actorType = pgEnum('actor_type', ['user', 'line', 'system', 'device', 'operator']);
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** stored lower-case (the contract normalises it); unique index gives citext-like behaviour */
+  email: text('email'),
+  passwordHash: text('password_hash'),
+  googleSub: text('google_sub'),
+  displayName: text('display_name').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  uniqueIndex('users_email_unique').on(t.email),
+  uniqueIndex('users_google_sub_unique').on(t.googleSub),
+  check('users_email_lower', sql`${t.email} = lower(${t.email})`),
+]);
+
+export const sessions = pgTable('sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** sha256 of the cookie token; the token itself is never stored */
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: instant('expires_at').notNull(),
+  lastSeenAt: instant('last_seen_at').notNull().defaultNow(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('sessions_token_hash_unique').on(t.tokenHash), index('sessions_user_idx').on(t.userId)]);
+
+/** Failed logins per email, for the 5-in-15-minutes lockout (FR-AUTH-1). */
+export const loginFailures = pgTable('login_failures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  at: instant('at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('login_failures_email_at_idx').on(t.email, t.at)]);
+
+export const patients = pgTable('patients', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  displayName: text('display_name').notNull(),
+  initial: text('initial').notNull(),
+  age: smallint('age'),
+  phone: text('phone'),
+  /** AES-256-GCM, key from DATA_ENCRYPTION_KEY (NFR-8) */
+  healthNoteEnc: text('health_note_enc'),
+  scheduleMorning: time('schedule_morning').notNull(),
+  scheduleNoon: time('schedule_noon').notNull(),
+  scheduleEvening: time('schedule_evening').notNull(),
+  scheduleBedtime: time('schedule_bedtime').notNull(),
+  consentAt: instant('consent_at').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check('patients_schedule_order', sql`${t.scheduleNoon} - ${t.scheduleMorning} >= interval '60 minutes'
+    and ${t.scheduleEvening} - ${t.scheduleNoon} >= interval '60 minutes'
+    and ${t.scheduleBedtime} - ${t.scheduleEvening} >= interval '60 minutes'`),
+]);
+
+export const patientMembers = pgTable('patient_members', {
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: memberRole('role').notNull(),
+  /** "ฉันกินยาเอง": a caregiver who is also this patient (FR-ONB-1, FR-P-4) */
+  isSelf: boolean('is_self').notNull().default(false),
+  relation: text('relation'),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.patientId, t.userId] }), index('patient_members_user_idx').on(t.userId)]);
+
+export const medications = pgTable('medications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  dose: text('dose'),
+  perDose: smallint('per_dose').notNull(),
+  rounds: roundKey('rounds').array().notNull(),
+  food: foodTiming('food').notNull(),
+  note: text('note'),
+  archivedAt: instant('archived_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('medications_patient_idx').on(t.patientId),
+  check('medications_per_dose', sql`${t.perDose} between 1 and 4`),
+  check('medications_rounds_not_empty', sql`cardinality(${t.rounds}) > 0`),
+]);
+
+export const roundRecords = pgTable('round_records', {
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  date: date('date', { mode: 'string' }).notNull(),
+  round: roundKey('round').notNull(),
+  outcome: roundOutcome('outcome'),
+  outcomeAt: instant('outcome_at'),
+  byUserId: uuid('by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  byLineUserId: text('by_line_user_id'),
+  via: actionChannel('via'),
+  skipReason: skipReason('skip_reason'),
+  /** [{ role, minutes, at, byUserId?, byLineUserId? }] */
+  snoozes: jsonb('snoozes').$type<StoredSnooze[]>().notNull().default([]),
+  claimedByLineUserId: text('claimed_by_line_user_id'),
+  claimedAt: instant('claimed_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  primaryKey({ columns: [t.patientId, t.date, t.round] }),
+  check('round_records_skip_reason', sql`(${t.outcome} = 'skipped') = (${t.skipReason} is not null)`),
+  check('round_records_outcome_at', sql`(${t.outcome} is null) = (${t.outcomeAt} is null)`),
+]);
+
+export interface StoredSnooze {
+  role: 'patient' | 'caregiver';
+  minutes: number;
+  /** ISO instant */
+  at: string;
+  byUserId: string | null;
+  byLineUserId: string | null;
+}
+
+export const escalationSettings = pgTable('escalation_settings', {
+  patientId: uuid('patient_id').primaryKey().references(() => patients.id, { onDelete: 'cascade' }),
+  repeatPatient: smallint('repeat_patient').notNull(),
+  caregiver: smallint('caregiver').notNull(),
+  groupDelay: smallint('group_delay').notNull(),
+  finalCaregiver: smallint('final_caregiver').notNull(),
+  closeAfter: smallint('close_after').notNull(),
+  nightStart: time('night_start').notNull(),
+  nightEnd: time('night_end').notNull(),
+  hideDrugNames: boolean('hide_drug_names').notNull(),
+  notifyGroupOnTaken: boolean('notify_group_on_taken').notNull(),
+  lowStockRounds: smallint('low_stock_rounds').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [check('escalation_group_delay', sql`${t.groupDelay} in (20, 30, 45)`)]);
+
+/** Append-only; `details` never holds health notes (BRD 8). */
+export const auditLog = pgTable('audit_log', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorType: actorType('actor_type').notNull(),
+  actorId: text('actor_id'),
+  action: text('action').notNull(),
+  targetType: text('target_type').notNull(),
+  targetId: text('target_id').notNull(),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  at: instant('at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('audit_log_target_idx').on(t.targetType, t.targetId, t.at)]);
+
+/** Stored responses of state-changing requests, kept 24 hours (BRD 9.1). */
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  key: uuid('key').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  route: text('route').notNull(),
+  requestHash: text('request_hash').notNull(),
+  statusCode: integer('status_code'),
+  response: jsonb('response'),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.userId, t.key] }), index('idempotency_keys_created_idx').on(t.createdAt)]);
