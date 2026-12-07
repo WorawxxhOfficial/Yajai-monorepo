@@ -50,6 +50,18 @@ export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> 
   return row;
 }
 
+export type PatientUpdate = Partial<Pick<PatientRow, 'displayName' | 'initial' | 'age' | 'phone' | 'healthNoteEnc'>>;
+
+export async function updatePatient(tx: Db, patientId: string, u: PatientUpdate, at: Date): Promise<PatientRow> {
+  const [row] = await tx.update(patients).set({ ...u, updatedAt: at }).where(eq(patients.id, patientId)).returning();
+  return required(row, 'updated patient');
+}
+
+/** Remove a patient; members, meds, rounds, settings, notifications and codes go with it (FK cascade). */
+export async function deletePatientRow(tx: Db, patientId: string): Promise<void> {
+  await tx.delete(patients).where(eq(patients.id, patientId));
+}
+
 /** Serialise changes to one patient's meds or members (FR-MED-3, FR-SET-1): row lock inside the caller's transaction. */
 export async function lockPatient(tx: Db, patientId: string): Promise<void> {
   await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId)).for('update');
