@@ -4,7 +4,7 @@
  * until the server has them. Integration tests drive it through `app.inject`; run on its own it talks
  * HTTP to a real API:
  *
- *   DEVICE_ID=YJ-7Q3K DEVICE_SECRET=... API_BASE=http://localhost:3000 pnpm --filter @yajai/api device-sim
+ *   DEVICE_ID=YJ-7Q3K DEVICE_SECRET=... SERVER_URL=http://localhost:3000 pnpm --filter @yajai/api device-sim
  *
  * On its own it presses the pairing button at once and reaches each refill slot at once.
  */
@@ -178,9 +178,9 @@ export const httpTransport = (base: string): SimTransport => async (method, path
 };
 
 async function runCli(): Promise<void> {
-  const env = z.object({ DEVICE_ID: DeviceIdSchema, DEVICE_SECRET: z.string().min(43), API_BASE: z.string().url() }).parse(process.env);
+  const env = z.object({ DEVICE_ID: DeviceIdSchema, DEVICE_SECRET: z.string().min(43), SERVER_URL: z.string().url() }).parse(process.env);
   const sim = new DeviceSim({
-    deviceId: env.DEVICE_ID, secret: env.DEVICE_SECRET, transport: httpTransport(env.API_BASE),
+    deviceId: env.DEVICE_ID, secret: env.DEVICE_SECRET, transport: httpTransport(env.SERVER_URL),
     now: () => new Date(), autoPress: true, autoRefill: true,
   });
   await sim.boot();

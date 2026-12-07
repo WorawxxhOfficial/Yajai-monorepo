@@ -4,7 +4,7 @@
  *   <out>/stickers.pdf           40 × 40 mm pairing stickers (QR + id + claim code)
  *   <out>/devices.csv            id and claim code of each device, for the workshop log (no secrets)
  *
- *   DATABASE_URL=... PUBLIC_URL=https://app.example API_BASE=https://api.example \
+ *   DATABASE_URL=... PUBLIC_URL=https://app.example SERVER_URL=https://api.example \
  *     pnpm --filter @yajai/api provision-device --count 3 --out provisioned
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -20,7 +20,7 @@ const EnvSchema = z.object({
   /** the web app; the sticker QR opens its pair screen */
   PUBLIC_URL: z.string().url(),
   /** what the firmware calls; often the same host as PUBLIC_URL */
-  API_BASE: z.string().url(),
+  SERVER_URL: z.string().url(),
 });
 
 const ArgsSchema = z.object({
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
   }
   for (const c of made) {
     await mkdir(join(out, c.deviceId), { recursive: true });
-    await writeFile(join(out, c.deviceId, 'secrets.h'), secretsHeader(c, env.API_BASE), { mode: 0o600 });
+    await writeFile(join(out, c.deviceId, 'secrets.h'), secretsHeader(c, env.SERVER_URL), { mode: 0o600 });
   }
   await writeFile(join(out, 'stickers.pdf'), await stickerPdf(made, env.PUBLIC_URL));
   await writeFile(join(out, 'devices.csv'), ['deviceId,claimCode', ...made.map((c) => `${c.deviceId},${c.claimCode}`), ''].join('\n'));

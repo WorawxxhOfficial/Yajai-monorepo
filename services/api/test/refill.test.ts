@@ -150,3 +150,14 @@ describe('dispensed events (BRD 4.2, FR-D1-2)', () => {
     expect(sim.config?.configVersion).toBeGreaterThan(before);
   });
 });
+
+describe('two caregivers at once', () => {
+  // PGlite runs one transaction at a time, so this checks the outcome; the row lock guards real Postgres
+  it('starting together gives both the same session', async () => {
+    const khunB = await registerAgent(h.app, 'คุณบี');
+    await addMember(h.db, pid, khunB.id, 'caregiver');
+    const [a, b] = await Promise.all([step('start'), step('start', khunB)]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect(a.json().session.plan).toEqual(b.json().session.plan);
+  });
+});

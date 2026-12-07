@@ -10,7 +10,7 @@ import type { Db } from '../db/client';
 import { appendAudit } from '../db/repositories/audit';
 import { activeMedications } from '../db/repositories/medications';
 import { bumpDeviceConfig, deviceOfPatient, type DeviceRow } from '../db/repositories/devices';
-import { scheduleVersions, type MedicationRow, type PatientForUser } from '../db/repositories/patients';
+import { lockPatient, scheduleVersions, type MedicationRow, type PatientForUser } from '../db/repositories/patients';
 import {
   currentCycle, findOpenRefill, insertRefill, lockOpenRefill, updateRefill, type RefillRow,
 } from '../db/repositories/refills';
@@ -125,6 +125,8 @@ async function end(c: StepContext, r: RefillRow, finish: boolean, now: Date): Pr
 export async function refillStep(c: StepContext, step: RefillStep): Promise<{ session: RefillSession | null }> {
   const now = c.deps.clock.now();
   const pid = c.access.patient.id;
+  // one step at a time per patient: two caregivers pressing "start" together get the same session
+  await lockPatient(c.tx, pid);
   let row: RefillRow | null;
   if (step === 'start') {
     row = await start(c, now);

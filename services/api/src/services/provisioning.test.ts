@@ -17,8 +17,8 @@ describe('device provisioning (FR-OPS-1)', () => {
     const c = { deviceId: 'YJ-7Q3K', claimCode: 'ABC234', secret: 's'.repeat(43) };
     expect(pairingUrl('https://yajai.example/', c)).toBe('https://yajai.example/#/pair?d=YJ-7Q3K&c=ABC234');
     const h = secretsHeader(c, 'https://api.yajai.example/');
-    expect(h).toContain('#define YAJAI_DEVICE_ID "YJ-7Q3K"');
-    expect(h).toContain(`#define YAJAI_DEVICE_SECRET "${c.secret}"`);
-    expect(h).toContain('#define YAJAI_API_BASE "https://api.yajai.example"');
+    expect(h).toContain('#define DEVICE_ID "YJ-7Q3K"');
+    expect(h).toContain(`#define DEVICE_SECRET "${c.secret}"`);
+    expect(h).toContain('#define SERVER_URL "https://api.yajai.example"');
   });
 });
