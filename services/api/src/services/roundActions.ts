@@ -14,7 +14,7 @@ import { appendSnooze, lockRoundRecord, setRoundClaim, setRoundOutcome, type Rou
 import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
-import { buildView, loadContext, medsOfRound, toDto } from './rounds';
+import { buildView, loadContext, medsOfRound, sentBetween, toDto } from './rounds';
 import { roundRecordDto, userIdsOf } from './views';
 
 interface Applied { row: RoundRecordRow; action: string; details: Record<string, unknown> }
@@ -56,7 +56,7 @@ async function onLockedRound(deps: Deps, tx: Db, t: RoundTarget, apply: Apply): 
     actorType: t.actor.type, actorId: t.actor.id, action, targetType: 'round', targetId: `${pid}/${roundId(t.date, t.round)}`, details, at: now,
   });
   const names = await userNames(tx, userIdsOf([row]));
-  return toDto(ctx, buildView(ctx, now, t.date, t.round, row), now, row, names);
+  return toDto(ctx, buildView(ctx, now, t.date, t.round, row), now, row, names, await sentBetween(tx, t.access.patient, t.date, t.date));
 }
 
 /** "กินแล้ว (ลืมกด)" while alerting, or a backfill of a missed round within 24 hours (FR-D2-2, FR-D2-3). */

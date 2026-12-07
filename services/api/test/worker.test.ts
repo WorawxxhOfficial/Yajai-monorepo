@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import type { PushPayload } from '@yajai/contract';
+import { RoundDetailResponseSchema, TodayResponseSchema, type PushPayload } from '@yajai/contract';
 import { upsertLineLink, setPatientGroup } from '../src/db/repositories/line';
 import { updateEscalationSettings } from '../src/db/repositories/patients';
 import { upsertSubscription } from '../src/db/repositories/push';
@@ -77,6 +77,18 @@ describe('escalation ladder (BRD 4.3)', () => {
     expect(lineTextTo(`Ucare${tag()}`)).toContain('เตือนครั้งสุดท้าย');
   });
 
+  it('shows on the round screen what went to whom, failed ones included (FR-D2-1, FR-LINE-8)', async () => {
+    worker = new Worker({ ...h.deps, notifier: new ScriptedNotifier([{ ok: false, retry: false, gone: false, error: '400 bad' }]) }, h.app.log);
+    await at('12:00');
+    await at('12:20');
+    const res = await nongA.call({ method: 'GET', url: `/api/v1/patients/${pid}/rounds/${D}/noon` });
+    const steps = RoundDetailResponseSchema.parse(res.json()).round.steps;
+    const of = (kind: string) => steps.find((st) => st.kind === kind)?.notifications.map((x) => `${x.channel}:${x.recipientName}:${x.status}`).sort();
+    expect(of('device')).toEqual(['push:คุณยาย:failed']);
+    expect(of('caregiver')).toEqual(['line:น้องเอ:sent', 'push:น้องเอ:sent']);
+    expect(of('group')).toEqual([]);
+  });
+
   it('after a restart late in a round, sends only the newest step per recipient (BRD Q23)', async () => {
     await at('12:40');
     expect(fresh()).toEqual(['line:Cgroup', 'line:Ucare', 'line:Upat', 'push:care']);
@@ -143,6 +155,8 @@ describe('urgent alerts (BRD 4.6)', () => {
     expect(fresh()).toEqual(['line:Ucare', 'push:care']);
     await at('17:01', '2026-12-07');
     expect(fresh()).toEqual([]);
+    const today = TodayResponseSchema.parse((await nongA.call({ method: 'GET', url: `/api/v1/patients/${pid}/today` })).json());
+    expect(today.urgent?.notified.sort()).toEqual(['น้องเอ', 'บ้านเรา']); // the group by its name
     const [alert] = await h.db.select().from(urgentAlerts).where(eq(urgentAlerts.patientId, pid));
     expect(alert).toMatchObject({ lastMissedRound: '2026-12-07_noon', renotifyCount: 2 });
   });

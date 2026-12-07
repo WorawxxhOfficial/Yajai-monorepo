@@ -9,8 +9,10 @@ import {
   viewRound, type RoundView, type ScheduleVersion,
 } from '@yajai/domain';
 import type { Db } from '../db/client';
+import { groupOfPatient } from '../db/repositories/line';
+import { notificationsBetween } from '../db/repositories/notifications';
 import {
-  getEscalationSettings, medicationsSince, scheduleVersions, type MedicationRow, type PatientForUser,
+  getEscalationSettings, medicationsSince, scheduleVersions, type MedicationRow, type PatientForUser, type PatientRow,
 } from '../db/repositories/patients';
 import { roundRecordsBetween, type RoundRecordRow } from '../db/repositories/rounds';
 import { currentCycle, type RefillRow } from '../db/repositories/refills';
@@ -19,7 +21,7 @@ import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 import { patientView } from './patients';
-import { factsOf, roundRecordDto, roundViewDto, userIdsOf } from './views';
+import { factsOf, roundRecordDto, roundViewDto, stepNotificationDto, userIdsOf, userIdsOfSent, type StepNotification } from './views';
 
 /** Days of history scanned for a missed streak (skipped rounds do not break it, BRD 4.6). */
 const URGENT_LOOKBACK_DAYS = 7;
@@ -72,13 +74,33 @@ export function buildView(ctx: PatientContext, now: Date, date: DateKey, round: 
   return viewRound(now, date, scheduleOn(ctx.schedules, date), round, ctx.settings, factsOf(row));
 }
 
-export function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRecordRow | undefined, names: ReadonlyMap<string, string>): RoundViewDto {
+export function toDto(
+  ctx: PatientContext, v: RoundView, now: Date, row: RoundRecordRow | undefined, names: ReadonlyMap<string, string>,
+  sent: SentByRound = new Map(),
+): RoundViewDto {
   const steps = escalationSteps(v.date, scheduleOn(ctx.schedules, v.date), v.round, ctx.settings, v.facts.snoozes);
   return roundViewDto(v, steps, now, {
     pills: pillsForRound(medsOfRound(ctx, v.date, v.round), v.round),
     slot: slotOfCycle(ctx.cycle, v.date, v.round),
     record: row ? roundRecordDto(row, names, now) : null,
+    sent: sent.get(recordKey(v.date, v.round)) ?? [],
   });
+}
+
+/** Messages written for a patient's rounds, by round (FR-D2-1, FR-LINE-8 shows failed ones). */
+export type SentByRound = ReadonlyMap<string, StepNotification[]>;
+
+export async function sentBetween(db: Db, patient: PatientRow, from: DateKey, to: DateKey): Promise<SentByRound> {
+  const rows = await notificationsBetween(db, patient.id, from, to);
+  if (rows.length === 0) return new Map();
+  const [users, group] = await Promise.all([userNames(db, userIdsOfSent(rows)), groupOfPatient(db, patient.id)]);
+  const names = { users, patient: patient.displayName, group: group?.name ?? 'กลุ่ม LINE' };
+  const out = new Map<string, StepNotification[]>();
+  for (const n of rows) {
+    const key = recordKey(n.date, n.round);
+    out.set(key, [...(out.get(key) ?? []), stepNotificationDto(n, names)]);
+  }
+  return out;
 }
 
 /** Urgent alert derived from the last 7 days of rounds (BRD 4.6). */
@@ -125,17 +147,19 @@ export async function today(deps: Deps, access: PatientForUser): Promise<TodayRe
   const rows = await roundRecordsBetween(db, [access.patient.id], date, date);
   const byKey = new Map(rows.map((r) => [recordKey(r.date, r.round), r]));
   const names = await userNames(db, userIdsOf(rows));
+  const sent = await sentBetween(db, access.patient, date, date);
   const rounds = roundsOn(ctx, date).map((r) => {
     const row = byKey.get(recordKey(date, r));
-    return toDto(ctx, buildView(ctx, now, date, r, row), now, row, names);
+    return toDto(ctx, buildView(ctx, now, date, r, row), now, row, names, sent);
   });
+  const urgent = await findUrgent(db, access, now);
   const patient = await patientView(deps, access);
   return {
     patient,
     date,
     serverTime: now.toISOString(),
     rounds,
-    urgent: await findUrgent(db, access, now),
+    urgent: urgent ? await withNotified(db, access.patient, urgent) : null,
     device: patient.device,
     stock: stockOf(ctx, now),
   };
@@ -149,5 +173,14 @@ export async function roundDetail(deps: Deps, access: PatientForUser, date: Date
   if (medsOfRound(ctx, date, round).length === 0) throw new AppError('ROUND_HAS_NO_MEDS');
   const [row] = (await roundRecordsBetween(db, [access.patient.id], date, date)).filter((r) => r.round === round);
   const names = await userNames(db, row ? userIdsOf([row]) : []);
-  return toDto(ctx, buildView(ctx, now, date, round, row), now, row, names);
+  return toDto(ctx, buildView(ctx, now, date, round, row), now, row, names, await sentBetween(db, access.patient, date, date));
+}
+
+/** "แจ้งไปที่": everyone the urgent messages of this streak reached (FR-D3-1). */
+async function withNotified(db: Db, patient: PatientRow, urgent: Urgent): Promise<Urgent> {
+  const last = urgent.rounds[urgent.rounds.length - 1];
+  if (!last) return urgent;
+  const sent = (await sentBetween(db, patient, last.date, last.date)).get(recordKey(last.date, last.round)) ?? [];
+  const names = sent.filter((n) => n.step.startsWith('urgent') && n.status !== 'failed').map((n) => n.recipientName).filter(Boolean);
+  return { ...urgent, notified: [...new Set(names)] };
 }

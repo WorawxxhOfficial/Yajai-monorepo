@@ -58,6 +58,7 @@ export const SentNotificationSchema = z.object({
   status: NotificationStatusSchema,
   sentAt: InstantSchema.nullable(),
 });
+export type SentNotification = z.infer<typeof SentNotificationSchema>;
 
 export const RoundStepSchema = z.object({
   kind: StepKindSchema,

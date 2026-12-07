@@ -116,7 +116,8 @@ async function end(c: StepContext, r: RefillRow, finish: boolean, now: Date): Pr
   const device = await deviceOfPatient(c.tx, pid);
   if (device) {
     await c.q.send(c.tx, device.id, 'refill_end', {});
-    if (finish) await c.q.send(c.tx, device.id, 'reload_config', {});
+    // finished: the new cycle starts where the dish is; cancelled: the dish goes home (BRD 4.8)
+    await c.q.send(c.tx, device.id, finish ? 'reload_config' : 'home', {});
   }
   return null;
 }

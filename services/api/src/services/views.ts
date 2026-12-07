@@ -1,12 +1,13 @@
 /** Database rows + domain views → contract DTOs. The only place response shapes are assembled. */
 import type {
-  Actor, DeviceSummary, Patient, RoundRecord, RoundView as RoundViewDto,
+  Actor, DeviceSummary, Patient, RoundRecord, RoundView as RoundViewDto, SentNotification,
 } from '@yajai/contract';
 import {
   claimStatus, deviceOnline, stepFired, type EscalationStep, type RoundFacts, type RoundView,
 } from '@yajai/domain';
 import type { FieldCipher } from '../crypto';
 import type { DeviceRow } from '../db/repositories/devices';
+import type { NotificationRow } from '../db/repositories/notifications';
 import type { Membership, PatientRow } from '../db/repositories/patients';
 import { scheduleOf } from '../db/repositories/patients';
 import type { RoundRecordRow } from '../db/repositories/rounds';
@@ -77,10 +78,30 @@ export const userIdsOf = (rows: readonly RoundRecordRow[]) => [...new Set(rows.f
   r.byUserId, ...r.snoozes.map((s) => s.byUserId),
 ]).filter((x): x is string => typeof x === 'string'))];
 
+/** A written message with the step it belongs to. */
+export interface StepNotification extends SentNotification { step: string }
+
+/** Who a message reached, by name: a member, the patient's own LINE, or the care group (FR-D2-1, FR-D3-1). */
+export function stepNotificationDto(
+  n: NotificationRow, names: { users: ReadonlyMap<string, string>; patient: string; group: string },
+): StepNotification {
+  const [kind, id = ''] = n.person.split(':');
+  const recipientName = kind === 'user' ? names.users.get(id) ?? '' : kind === 'patient' ? names.patient : names.group;
+  return {
+    step: n.step, channel: n.channel, recipientKind: n.recipientKind, recipientName, status: n.status, sentAt: n.sentAt?.toISOString() ?? null,
+  };
+}
+
+/** User ids among the people messages reached, so names can be loaded in one query. */
+export const userIdsOfSent = (rows: readonly NotificationRow[]) =>
+  [...new Set(rows.filter((n) => n.person.startsWith('user:')).map((n) => n.person.slice('user:'.length)))];
+
 export interface RoundExtras {
   pills: number;
   slot: number | null;
   record: RoundRecord | null;
+  /** messages written for this round (any step) */
+  sent: readonly StepNotification[];
 }
 
 export function roundViewDto(v: RoundView, steps: readonly EscalationStep[], now: Date, x: RoundExtras): RoundViewDto {
@@ -95,8 +116,7 @@ export function roundViewDto(v: RoundView, steps: readonly EscalationStep[], now
     slot: x.slot,
     steps: steps.map((s) => ({
       kind: s.kind, at: s.at.toISOString(), time: s.time, suppressed: s.suppressed, fired: stepFired(s, now),
-      // the notifications table arrives with the worker (BRD phase 4)
-      notifications: [],
+      notifications: x.sent.filter((n) => n.step === s.kind).map(({ step: _step, ...dto }) => dto),
     })),
     snoozedUntil: v.snoozedUntil?.toISOString() ?? null,
     record: x.record,
