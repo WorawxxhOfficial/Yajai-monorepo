@@ -17,3 +17,4 @@ export * from './permissions';
 export * from './auth';
 export * from './overview';
 export * from './assert';
+export * from './patientMode';
