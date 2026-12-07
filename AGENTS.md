@@ -16,9 +16,10 @@ Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kep
 
 - `apps/web-prototype` — React 19 + TS + Vite + three.js. Team-facing exploded view of the device.
 - `apps/web-app` — PWA for caregivers and patients. Today it runs on demo data; BRD phase 1+ moves it onto the API.
-- `packages/contract` — shared types and (from phase 0) zod schemas for the API and the device protocol.
-  `devicePaths()` is a leftover from the Firebase plan; BRD decision D2 replaces it with `/device/v1`.
-- `packages/domain` — pure business rules (BRD section 4). Unit-tested with vitest.
+- `packages/contract` — zod schemas for every API body/response (`src/api/*`), the device protocol (`src/device.ts`),
+  error codes (`src/errors.ts`) and the permission matrix as data (`src/permissions.ts`).
+- `packages/domain` — pure business rules (BRD section 4), one module per rule group. Unit and property tests
+  (fast-check) with vitest; coverage ≥ 95% lines; the suite also runs under a non-Bangkok `TZ`.
 - Planned (BRD 7.2): `services/api`, `firmware/yajai-online`, `deploy/`.
 
 ## Conventions
@@ -53,9 +54,9 @@ Every line here becomes a pattern later agents copy. Build it right the first ti
 
 | Kind of work | Reference |
 |---|---|
-| Business rule | `packages/domain/src/rounds.ts` + `packages/domain/src/domain.test.ts` |
+| Business rule | `packages/domain/src/transitions.ts` + `packages/domain/src/rules.test.ts` (refusals return a `Decision` with a contract error code) |
 | Invariant / "can't be missing" | `required()` in `packages/domain/src/assert.ts` (never the `!` operator) |
-| Shared type or constant | `packages/contract/src/index.ts` |
+| Shared type, constant or schema | `packages/contract/src/api/rounds.ts` (zod schema + inferred type, nothing else) |
 | Screen | `apps/web-app/src/screens/RoundDetail.tsx` (derives every state from `@yajai/domain`) |
 | API route, DB access, worker, notifier, device endpoint | **None yet.** BRD phase 1 creates them; the advisor approves every line before the pattern is reused. Add them to this table when approved. |
 
@@ -71,7 +72,7 @@ Every line here becomes a pattern later agents copy. Build it right the first ti
 | Config / secrets | env parsed once by a zod schema at start-up; never `process.env` elsewhere |
 | Errors to the client | `{ error: { code, message, details } }` with `code` from the contract enum |
 | Logging | the Fastify/pino logger with request id; `console.warn/error` only in browser code |
-| Time | helpers in `packages/domain/src/time.ts`; never `new Date()` inside a rule (pass `now` in) |
+| Time | helpers in `packages/domain/src/time.ts` (always Asia/Bangkok, never the host time zone); never `new Date()` inside a rule (pass `now` in) |
 | Demo data | only behind `VITE_DEMO=1` via the demo `ApiClient`; never in a production path |
 
 If the existing way is wrong, stop and propose replacing it everywhere. Never add a second way.

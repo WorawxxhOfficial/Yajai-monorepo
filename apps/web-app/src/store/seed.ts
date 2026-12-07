@@ -1,8 +1,8 @@
 import {
-  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, type DeviceStatus, type EscalationSettings, type Medication,
-  type Patient, type RefillState, type RoundKey, type RoundRecord,
+  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, type DateKey, type EscalationSettings, type RoundKey,
 } from '@yajai/contract';
-import { addDays, addMinutes, at, dateKey, roundStart, slotFor, startOfDay } from '@yajai/domain';
+import { addDays, addMinutes, at, dateKey, roundStart, slotFor } from '@yajai/domain';
+import type { DeviceStatus, Medication, Patient, RefillState, RoundRecord } from './demoTypes';
 
 /** Sample data based on the persona in the proposal (§2) and the screens in the App Design. */
 
@@ -26,9 +26,9 @@ export interface AppData {
 
 export const DEMO_START_MIN = 12 * 60 + 22; // 12:22 · noon round 22 minutes late
 
-export function makeSeed(today = startOfDay(new Date())): AppData {
-  const key = (d: number) => dateKey(addDays(today, d));
-  const iso = (d: number, round: RoundKey, plusMin: number) => addMinutes(roundStart(addDays(today, d), DEFAULT_SCHEDULE, round), plusMin).toISOString();
+export function makeSeed(today: DateKey = dateKey(new Date())): AppData {
+  const key = (d: number) => addDays(today, d);
+  const iso = (d: number, round: RoundKey, plusMin: number) => addMinutes(roundStart(key(d), DEFAULT_SCHEDULE, round), plusMin).toISOString();
 
   const malee: Patient = {
     id: 'malee', name: 'คุณยายมาลี', initial: 'ม', age: 78, phone: '081-000-0078', deviceId: 'YJ-0412',
@@ -103,7 +103,7 @@ export function makeSeed(today = startOfDay(new Date())): AppData {
       'YJ-0388': { online: true, lastSeen: deviceTime, slot: 0, trayHasPills: false, fw: '0.1.0' },
     },
     urgentAcks: {
-      malee: { lastMissedId: `${key(-1)}_bedtime`, at: at(addDays(today, -1), '23:12').toISOString(), by: ME },
+      malee: { lastMissedId: `${key(-1)}_bedtime`, at: at(key(-1), '23:12').toISOString(), by: ME },
     },
   };
 }

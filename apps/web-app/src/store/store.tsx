@@ -1,14 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ROUND_KEYS, roundId, type DateKey, type EscalationSettings, type RoundKey, type SkipReason } from '@yajai/contract';
 import {
-  PILL_SLOTS, ROUND_KEYS, roundId, type Medication, type RefillState, type Patient, type RoundKey, type RoundRecord, type SkipReason,
-} from '@yajai/contract';
-import {
-  addDays, addMinutes, at, required, dateKey, escalationSteps, missedStreak, parseDateKey, refillPlan, slotInfo, startOfDay,
-  viewRound, type RoundView,
+  addDays, addMinutes, dateKey, dayStart, escalationSteps, nextSlot, refillPlan, required, urgentCandidate,
+  viewRound, type RoundFacts, type RoundView,
 } from '@yajai/domain';
+import type { Medication, Patient, RefillState, RoundRecord } from './demoTypes';
 import { DEMO_START_MIN, ME, makeSeed, type AppData } from './seed';
 
-const STORAGE_KEY = 'yajai-web-app-v1';
+const STORAGE_KEY = 'yajai-web-app-v2';
 
 function load(): AppData {
   const fresh = makeSeed();
@@ -23,7 +22,14 @@ function load(): AppData {
   }
 }
 
-export interface DayRound extends RoundView { date: string; id: string; pills: number }
+export interface DayRound extends RoundView { id: string; pills: number; record?: RoundRecord }
+
+/** Demo records → the facts the domain rules read. */
+const toFacts = (rec?: RoundRecord): RoundFacts => ({
+  outcome: rec?.outcome ?? null,
+  outcomeAt: rec?.at ? new Date(rec.at) : null,
+  snoozes: (rec?.snoozes ?? []).map((sn) => ({ role: sn.role, minutes: sn.minutes, at: new Date(sn.at) })),
+});
 
 export interface Urgent { rounds: DayRound[]; lastMissedId: string }
 
@@ -38,7 +44,7 @@ export interface ActivityItem {
 interface Store {
   data: AppData;
   now: Date;
-  today: Date;
+  today: DateKey;
   me: string;
   /** Patient by id; throws if missing. Use findPatient for ids that come from the URL. */
   patient: (id: string) => Patient;
@@ -46,7 +52,7 @@ interface Store {
   memberName: (patientId: string, memberId?: string) => string;
   medsOf: (patientId: string) => Medication[];
   roundsWithMeds: (patientId: string) => RoundKey[];
-  dayRounds: (patientId: string, day: Date) => DayRound[];
+  dayRounds: (patientId: string, day: DateKey) => DayRound[];
   round: (patientId: string, date: string, round: RoundKey) => DayRound;
   urgent: (patientId: string) => Urgent | null;
   /** Refill state with nextSlot derived from the demo clock (the device dispenses at round start). */
@@ -62,7 +68,7 @@ interface Store {
   saveMed: (med: Medication) => void;
   deleteMed: (id: string) => void;
   finishRefill: (patientId: string) => void;
-  setGroupDelay: (patientId: string, min: number) => void;
+  setGroupDelay: (patientId: string, min: EscalationSettings['group']) => void;
   setHideDrugNames: (patientId: string, on: boolean) => void;
   reset: () => void;
 }
@@ -76,8 +82,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch { /* private mode: keep in memory */ }
   }, [data]);
 
-  const today = useMemo(() => parseDateKey(data.seedDate), [data.seedDate]);
-  const now = useMemo(() => addMinutes(today, data.clockMin), [today, data.clockMin]);
+  const today = data.seedDate;
+  const now = useMemo(() => addMinutes(dayStart(today), data.clockMin), [today, data.clockMin]);
 
   const upsert = useCallback((rec: RoundRecord) => {
     setData((d) => {
@@ -101,12 +107,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const round = (pid: string, date: string, r: RoundKey): DayRound => {
       const p = patient(pid);
-      const day = parseDateKey(date);
-      const v = viewRound(now, day, p.schedule, r, data.settings[pid], recordOf(pid, date, r));
+      const record = recordOf(pid, date, r);
+      const v = viewRound(now, date, p.schedule, r, data.settings[pid], toFacts(record));
       const pills = medsOf(pid).filter((m) => m.rounds.includes(r)).reduce((n, m) => n + m.perDose, 0);
-      return { ...v, date, id: roundId(date, r), pills };
+      return { ...v, record, id: roundId(date, r), pills };
     };
-    const dayRounds = (pid: string, day: Date) => roundsWithMeds(pid).map((r) => round(pid, dateKey(day), r));
+    const dayRounds = (pid: string, day: DateKey) => roundsWithMeds(pid).map((r) => round(pid, day, r));
 
     /** Rounds that have closed (outcome or past close time), oldest first, over the last 7 days. */
     const closedRounds = (pid: string) => {
@@ -121,12 +127,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const urgent = (pid: string): Urgent | null => {
       const closed = closedRounds(pid);
-      const streak = missedStreak(closed.map((c) => c.state));
-      if (streak < 2) return null;
-      const rounds = closed.slice(-streak);
-      const lastMissedId = rounds[rounds.length - 1].id;
-      if (data.urgentAcks[pid]?.lastMissedId === lastMissedId) return null;
-      return { rounds: rounds.slice(-2), lastMissedId };
+      const candidate = urgentCandidate(closed.map((c) => ({ id: c.id, state: c.state })));
+      if (!candidate) return null;
+      if (data.urgentAcks[pid]?.lastMissedId === candidate.lastMissedRound) return null;
+      const ids = new Set(candidate.rounds.map((c) => c.id));
+      return { rounds: closed.filter((c) => ids.has(c.id)), lastMissedId: candidate.lastMissedRound };
     };
 
     const activity = (pid: string): ActivityItem[] => {
@@ -160,13 +165,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const refill = (pid: string): RefillState => {
       const r = data.refill[pid];
-      const p = patient(pid);
-      const plan = refillPlan(medsOf(pid));
-      const next = plan.find((slot) => {
-        const info = slotInfo(slot, r.startDate);
-        return at(info.date, p.schedule[info.round]) > now;
-      });
-      return { ...r, nextSlot: next ?? PILL_SLOTS + 1 };
+      return { ...r, nextSlot: nextSlot(refillPlan(medsOf(pid)), r.startDate, patient(pid).schedule, now) };
     };
 
     return {
@@ -175,7 +174,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setActivePatient: (id) => setData((d) => ({ ...d, activePatientId: id })),
       // a caregiver pressing "กินแล้ว (ลืมกด)" is always recorded as confirmed by that caregiver
       confirmTaken: (pid, date, r) => upsert({ patientId: pid, date, round: r, outcome: 'confirmed', at: now.toISOString(), by: ME, via: 'app' }),
-      snooze: (pid, date, r) => upsert({ patientId: pid, date, round: r, snoozedUntil: addMinutes(now, 15).toISOString() }),
+      snooze: (pid, date, r) => upsert({ patientId: pid, date, round: r, snoozes: [...(recordOf(pid, date, r)?.snoozes ?? []), { role: 'caregiver', minutes: 15, at: now.toISOString() }] }),
       skip: (pid, date, r, reason) => upsert({ patientId: pid, date, round: r, outcome: 'skipped', reason, at: now.toISOString(), by: ME, via: 'app' }),
       ackUrgent: (pid, lastMissedId) => setData((d) => ({ ...d, urgentAcks: { ...d.urgentAcks, [pid]: { lastMissedId, at: now.toISOString(), by: ME } } })),
       saveMed: (med) => setData((d) => ({ ...d, meds: d.meds.some((m) => m.id === med.id) ? d.meds.map((m) => (m.id === med.id ? med : m)) : [...d.meds, med] })),
@@ -183,7 +182,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       finishRefill: (pid) => setData((d) => ({ ...d, refill: { ...d.refill, [pid]: { startDate: d.seedDate, nextSlot: 1 } } })),
       setGroupDelay: (pid, min) => setData((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], group: min } } })),
       setHideDrugNames: (pid, on) => setData((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], hideDrugNames: on } } })),
-      reset: () => setData(makeSeed(startOfDay(new Date()))),
+      reset: () => setData(makeSeed(dateKey(new Date()))),
     };
   }, [data, now, today, upsert]);
 

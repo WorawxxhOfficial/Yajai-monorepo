@@ -1,10 +1,8 @@
-import { ROLE_LABEL, ROLE_RIGHTS, ROUND_KEYS, ROUND_LABEL } from '@yajai/contract';
+import { GROUP_DELAYS, ROLE_LABEL, ROLE_RIGHTS, ROUND_KEYS, ROUND_LABEL } from '@yajai/contract';
 import { fmtTime } from '@yajai/domain';
 import { useStore } from '../store/store';
 import { Avatar, PageHead, PatientSwitch, toast } from '../ui/parts';
 import { Icon } from '../ui/Icon';
-
-const GROUP_DELAYS = [20, 30, 45];
 
 export function Settings() {
   const s = useStore();

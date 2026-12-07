@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FOOD_LABEL, ROUND_KEYS, ROUND_LABEL, type RoundKey } from '@yajai/contract';
-import { medsForRound, slotInfo, slotStates, THAI_DAY_SHORT } from '@yajai/domain';
+import { medsForRound, refillPlan, slotInfo, slotStates, THAI_DAY_SHORT, weekday } from '@yajai/domain';
 import { go } from '../router';
 import { useStore } from '../store/store';
 import { PageHead, PatientSwitch } from '../ui/parts';
@@ -12,7 +12,7 @@ export function Meds() {
   const p = s.patient(pid);
   const meds = s.medsOf(pid);
   const refill = s.refill(pid);
-  const states = slotStates(refill, meds);
+  const states = slotStates(refillPlan(meds), refill.nextSlot);
   const [filter, setFilter] = useState<RoundKey | 'all'>('all');
   const shown = filter === 'all' ? meds : medsForRound(meds, filter);
   const hide = s.data.settings[pid].hideDrugNames;
@@ -33,7 +33,7 @@ export function Meds() {
           {ROUND_KEYS.map((r) => <span key={r} className="sg-head">{ROUND_LABEL[r]}</span>)}
           {Array.from({ length: 7 }, (_, d) => (
             <div key={d} className="sg-row" role="row">
-              <span className="sg-day">{THAI_DAY_SHORT[slotInfo(d * 4 + 1, refill.startDate).date.getDay()]}</span>
+              <span className="sg-day">{THAI_DAY_SHORT[weekday(slotInfo(d * 4 + 1, refill.startDate).date)]}</span>
               {ROUND_KEYS.map((r, ri) => {
                 const slot = d * 4 + ri + 1;
                 const st = states[slot - 1];
