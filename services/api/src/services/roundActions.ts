@@ -83,20 +83,23 @@ export const snoozeRound = (deps: Deps, tx: Db, t: UserTarget) => onLockedRound(
 /**
  * The device dispensed a round's pills (event `dispensed`). The device is the truth about the dispense and
  * its time; the server is the truth about the outcome: a round the server already closed is not changed,
- * and the refusal is returned so the caller can record it (BRD 10).
+ * and the refusal is returned so the caller can record it (BRD 10). `missedBefore` says the refused round
+ * had been closed as missed, which is when a caregiver should hear of the late dispense (BRD Q19).
  */
 export async function takeByDevice(
   deps: Deps, tx: Db, t: RoundTarget & { actor: { type: 'device'; id: string } }, takenAt: Date,
-): Promise<Decision<unknown>> {
-  let outcome: Decision<unknown> = { ok: true, value: null };
+): Promise<{ decision: Decision<unknown>; missedBefore: boolean }> {
+  let decision: Decision<unknown> = { ok: true, value: null };
+  let missedBefore = false;
   await onLockedRound(deps, tx, t, async (view, locked) => {
-    const decision = decideOutcome(view, 'take', takenAt);
-    outcome = decision;
-    if (!decision.ok) return { row: locked, action: 'device.dispensed_refused', details: { code: decision.code, at: takenAt.toISOString() } };
+    const d = decideOutcome(view, 'take', takenAt);
+    decision = d;
+    missedBefore = view.state === 'missed';
+    if (!d.ok) return { row: locked, action: 'device.dispensed_refused', details: { code: d.code, at: takenAt.toISOString() } };
     const row = await setRoundOutcome(tx, t.access.patient.id, t.date, t.round, {
-      outcome: decision.value.outcome, outcomeAt: takenAt, byUserId: null, byLineUserId: null, via: 'device', skipReason: null,
+      outcome: d.value.outcome, outcomeAt: takenAt, byUserId: null, byLineUserId: null, via: 'device', skipReason: null,
     });
     return { row, action: 'round.take', details: { to: row.outcome } };
   });
-  return outcome;
+  return { decision, missedBefore };
 }
