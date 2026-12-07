@@ -1,6 +1,7 @@
 /** Process entry: parse env, open the database (running migrations), start HTTP and the worker. */
 import pino from 'pino';
 import { buildApp, loggerOptions } from './app';
+import { Background } from './background';
 import { systemClock } from './clock';
 import { fieldCipher } from './crypto';
 import { openPostgres } from './db/client';
@@ -13,14 +14,14 @@ async function main() {
   const env = parseEnv(process.env);
   const database = await openPostgres(env.DATABASE_URL);
   const deps = {
-    env, database, clock: systemClock, cipher: fieldCipher(env.DATA_ENCRYPTION_KEY), deviceWake: new DeviceWake(),
+    env, database, clock: systemClock, cipher: fieldCipher(env.DATA_ENCRYPTION_KEY), deviceWake: new DeviceWake(), background: new Background(),
     ...makeNotifiers(env, systemClock),
   };
   const app = await buildApp(deps);
   const worker = new Worker(deps, app.log.child({ component: 'worker' }));
   const shutdown = (signal: string) => {
     app.log.info({ signal }, 'shutting down');
-    worker.stop().then(() => app.close()).then(() => database.close()).then(() => process.exit(0), (err: unknown) => {
+    worker.stop().then(() => app.close()).then(() => deps.background.drain()).then(() => database.close()).then(() => process.exit(0), (err: unknown) => {
       app.log.error({ err }, 'unclean shutdown');
       process.exit(1);
     });

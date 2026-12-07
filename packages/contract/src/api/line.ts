@@ -4,11 +4,12 @@ import { DateKeySchema, InstantSchema, LinkCodeSchema, RoundKeySchema, SkipReaso
 
 export const LINK_CODE_MINUTES = 10;
 
-/** A group code belongs to one patient; a private code links the caller's own LINE (FR-LINE-2, FR-LINE-3). */
-export const LinkCodeBodySchema = z.discriminatedUnion('purpose', [
-  z.object({ purpose: z.literal('private') }).strict(),
-  z.object({ purpose: z.literal('group'), patientId: UuidSchema }).strict(),
-]);
+/**
+ * `POST /patients/:id/line/link-code`: `patient` links the patient's own LINE chat (FR-LINE-2, code made on the
+ * patient's page), `group` makes a LINE group the patient's care group (FR-LINE-3). `POST /me/line/link-code`
+ * takes no body and links the caller's own LINE.
+ */
+export const LinkCodeBodySchema = z.object({ purpose: z.enum(['patient', 'group']) }).strict();
 export type LinkCodeBody = z.infer<typeof LinkCodeBodySchema>;
 
 export const LinkCodeResponseSchema = z.object({
@@ -16,8 +17,8 @@ export const LinkCodeResponseSchema = z.object({
   expiresAt: InstantSchema,
   /** what to type in the chat, e.g. "ผูก 482913" for groups */
   instruction: z.string(),
-  /** LINE_BOT_BASIC_ID, for the "add friend" link */
-  botBasicId: z.string(),
+  /** LINE_BOT_BASIC_ID, for the "add friend" link; null when LINE is not set up */
+  botBasicId: z.string().nullable(),
 });
 export type LinkCodeResponse = z.infer<typeof LinkCodeResponseSchema>;
 
@@ -42,5 +43,15 @@ export const PostbackDataSchema = z.object({
 }).strict();
 export type PostbackData = z.infer<typeof PostbackDataSchema>;
 
-/** Linked LINE chats of the signed-in user and of a patient's group, for settings (FR-LINE-7). */
-export const LineStatusSchema = z.object({ privateLinked: z.boolean(), groupName: z.string().nullable(), groupLinked: z.boolean() });
+/** What is linked, for settings: shows "ยังไม่ได้เชื่อม" after a block or a kick (FR-LINE-7, BRD Q25). */
+export const LineStatusSchema = z.object({
+  /** the signed-in user's own LINE */
+  meLinked: z.boolean(),
+  /** the patient's own LINE */
+  patientLinked: z.boolean(),
+  groupLinked: z.boolean(),
+  groupName: z.string().nullable(),
+  /** LINE_BOT_BASIC_ID, for the "add friend" link; null when LINE is not set up */
+  botBasicId: z.string().nullable(),
+});
+export type LineStatus = z.infer<typeof LineStatusSchema>;

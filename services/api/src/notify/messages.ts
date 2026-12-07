@@ -69,11 +69,14 @@ function doseLine(c: RoundContext): string {
 
 // ------------------------------------------------------------------ round reminders (BRD 4.3)
 
-/** `repeat`: LINE to the patient (FR-LINE-6 does not list patient buttons; "กินแล้ว" records the dose). */
+/**
+ * `repeat`: LINE to the patient. A patient may not confirm for themselves (BRD 9.4): the pills come from the
+ * device, so the message points there, offers the 10-minute snooze (BRD 4.4) and opens the app.
+ */
 export const patientReminder = (c: RoundContext): LineMessage[] => [bubble(
   `ถึงเวลากินยา${roundName(c.round)}แล้ว`, 'ถึงเวลากินยาแล้ว', ORANGE,
-  [doseLine(c), 'กดปุ่มใหญ่ที่เครื่องเพื่อรับยา หรือกด "กินยาแล้ว" ถ้ากินแล้ว'],
-  [button(postback(c, 'confirm', 'กินยาแล้ว'), true), button(postback(c, 'snooze', 'เตือนอีก 10 นาที'))],
+  [doseLine(c), 'กดปุ่มใหญ่ที่เครื่องเพื่อรับยา'],
+  [button(postback(c, 'snooze', 'เตือนอีก 10 นาที'), true), button({ type: 'uri', label: 'เปิดแอป', uri: roundUrl(c) })],
 )];
 
 /** `caregiver` and `final`: LINE to each caregiver with the four buttons of FR-LINE-6. */
@@ -160,12 +163,12 @@ export const replies = {
   linkedPrivate: (name: string) => plain(`ผูก LINE กับบัญชี ${name} แล้ว จะได้รับแจ้งเตือนทางนี้`),
   linkedGroup: (patient: string) => plain(`กลุ่มนี้เป็นกลุ่มดูแล${patient}แล้ว`),
   badCode: plain('รหัสไม่ถูกต้องหรือหมดอายุแล้ว ขอรหัสใหม่จากแอปได้เลย'),
-  groupTaken: plain('กลุ่มนี้ผูกกับผู้ใช้ยาคนอื่นอยู่แล้ว'),
+  groupLinkedElsewhere: plain('กลุ่มนี้ผูกกับผู้ใช้ยาคนอื่นอยู่แล้ว'),
   closed: plain('รอบนี้ปิดแล้ว'),
   expired: plain('ปุ่มนี้หมดอายุแล้ว เปิดแอปเพื่อดูสถานะล่าสุด'),
   notLinked: plain('LINE นี้ยังไม่ได้ผูกกับบัญชีในแอป'),
   notAllowed: plain('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้'),
-  claimedByOther: (name: string) => plain(`มีคนรับเรื่องแล้ว (${name})`),
+  claimedByOther: plain('มีคนรับเรื่องนี้แล้ว'),
   claimNeeded: plain('กด "ฉันจะโทรถาม" หรือ "ฉันไปดูให้" ก่อน คนที่รับเรื่องจึงยืนยันได้'),
   claimed: (name: string, visit: boolean) => plain(`${name} รับเรื่องแล้ว · ${visit ? 'จะไปดูให้' : 'จะโทรถาม'}`),
   done: (label: string) => plain(`บันทึกแล้ว: ${label}`),

@@ -10,10 +10,14 @@ import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
 import { deviceRoutes } from './routes/device';
 import { deviceAppRoutes } from './routes/devices';
+import { devRoutes } from './routes/dev';
 import { historyRoutes } from './routes/history';
+import { lineRoutes } from './routes/line';
+import { lineWebhookRoutes } from './routes/lineWebhook';
 import { memberRoutes } from './routes/members';
 import { medicationRoutes } from './routes/medications';
 import { patientRoutes } from './routes/patients';
+import { pushRoutes } from './routes/push';
 import { settingsRoutes } from './routes/settings';
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -63,6 +67,10 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(historyRoutes(deps), { prefix: API_PREFIX });
   await app.register(memberRoutes(deps), { prefix: API_PREFIX });
   await app.register(deviceAppRoutes(deps), { prefix: API_PREFIX });
+  await app.register(lineRoutes(deps), { prefix: API_PREFIX });
+  await app.register(pushRoutes(deps), { prefix: API_PREFIX });
   await app.register(deviceRoutes(deps), { prefix: DEVICE_PREFIX });
+  await app.register(lineWebhookRoutes(deps));
+  await app.register(devRoutes(deps));
   return app;
 }

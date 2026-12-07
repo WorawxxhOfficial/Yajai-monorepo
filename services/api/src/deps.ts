@@ -1,4 +1,5 @@
 /** Everything a route or service needs, built once in `main.ts` (or by the test harness). */
+import type { Background } from './background';
 import type { Clock } from './clock';
 import type { FieldCipher } from './crypto';
 import type { Database } from './db/client';
@@ -15,4 +16,5 @@ export interface Deps {
   deviceWake: DeviceWake;
   notifier: Notifier;
   outbox: LogNotifier;
+  background: Background;
 }

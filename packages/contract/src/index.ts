@@ -17,6 +17,7 @@ export * from './api/medications';
 export * from './api/history';
 export * from './api/settings';
 export * from './api/line';
+export * from './api/lineWebhook';
 export * from './api/devices';
 export * from './api/push';
 export * from './api/admin';
