@@ -1,10 +1,13 @@
-/** /api/v1/auth/* (FR-AUTH-1, FR-AUTH-3). */
+/** /api/v1/auth/* (FR-AUTH-1, FR-AUTH-3, FR-AUTH-4). */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
-import { LoginBodySchema, MeSchema, OkSchema, RegisterBodySchema } from '@yajai/contract';
+import {
+  LoginBodySchema, MeSchema, OkSchema, PasswordResetBodySchema, PasswordResetRequestBodySchema, RegisterBodySchema,
+} from '@yajai/contract';
 import { deleteSession } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { clearSessionCookie, requireUser, sessionToken, startSession, tokenHash } from '../http/session';
 import { login, meDto, register } from '../services/auth';
+import { requestReset, resetPassword } from '../services/passwordReset';
 
 export const authRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => {
   app.post('/auth/register', { schema: { body: RegisterBodySchema, response: { 201: MeSchema } } }, async (req, reply) => {
@@ -27,4 +30,15 @@ export const authRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => 
   });
 
   app.get('/auth/me', { schema: { response: { 200: MeSchema } } }, async (req) => meDto(deps, await requireUser(deps, req)));
+
+  // Same answer whether or not the email exists or has LINE linked (FR-AUTH-1, FR-AUTH-4).
+  app.post('/auth/password-reset/request', { schema: { body: PasswordResetRequestBodySchema, response: { 200: OkSchema } } }, async (req) => {
+    await requestReset(deps, req.body.email, req.log);
+    return { ok: true as const };
+  });
+
+  app.post('/auth/password-reset', { schema: { body: PasswordResetBodySchema, response: { 200: OkSchema } } }, async (req) => {
+    await resetPassword(deps, req.body);
+    return { ok: true as const };
+  });
 };

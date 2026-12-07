@@ -13,6 +13,9 @@
     "device-sim": "tsx scripts/device-sim.ts",
     "provision-device": "tsx scripts/provision-device.ts",
     "gen-vapid": "tsx scripts/gen-vapid.ts",
+    "reset-password": "tsx scripts/ops.ts reset-password",
+    "list-devices": "tsx scripts/ops.ts list-devices",
+    "export-patient": "tsx scripts/ops.ts export-patient",
     "seed-test-account": "tsx scripts/seed-test-account.ts"
   },
   "dependencies": {

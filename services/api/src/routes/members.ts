@@ -2,13 +2,14 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   AcceptInviteResponseSchema, CreateInviteBodySchema, InviteParamsSchema, InviteSchema, MemberParamsSchema,
-  MembersResponseSchema, OkSchema, PatientParamsSchema,
+  MembersResponseSchema, OkSchema, PasswordResetLinkSchema, PatientParamsSchema,
 } from '@yajai/contract';
 import type { Deps } from '../deps';
 import { requireAccess } from '../http/access';
 import { idempotent } from '../http/idempotency';
 import { requireUser } from '../http/session';
 import { acceptInvite, createInvite, membersOf, removeMember } from '../services/members';
+import { teammateResetLink } from '../services/passwordReset';
 
 export const memberRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => {
   app.get('/patients/:id/members', { schema: { params: PatientParamsSchema, response: { 200: MembersResponseSchema } } }, async (req) => {
@@ -44,5 +45,17 @@ export const memberRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) =
       await removeMember(deps, tx, { patientId: req.params.id, actorId: user.id, userId: req.params.userId });
       return { ok: true as const };
     });
+  });
+
+  // Not `idempotent`: a replay store would keep the link in plain text (as with invites).
+  app.post('/patients/:id/members/:userId/password-reset', {
+    schema: { params: MemberParamsSchema, response: { 201: PasswordResetLinkSchema } },
+  }, async (req, reply) => {
+    const user = await requireUser(deps, req);
+    const link = await deps.database.db.transaction(async (tx) => {
+      await requireAccess(tx, user.id, req.params.id, 'manage_members');
+      return teammateResetLink(deps, tx, user.id, req.params.id, req.params.userId);
+    });
+    return reply.status(201).send(link);
   });
 };

@@ -39,6 +39,7 @@ export const ERROR_CODES = [
   'REFILL_NOT_ACTIVE',
   'REFILL_DEVICE_NOT_READY',
   'CONFIRM_NAME_MISMATCH',
+  'RESET_LINK_INVALID',
   'INTERNAL',
 ] as const;
 
@@ -81,6 +82,7 @@ export const ERROR_INFO: Record<ErrorCode, { status: number; message: string }> 
   REFILL_NOT_ACTIVE: { status: 409, message: 'ไม่ได้อยู่ในโหมดเติมยา' },
   REFILL_DEVICE_NOT_READY: { status: 409, message: 'เครื่องยังหมุนไปไม่ถึงช่องนี้ กรุณารอสักครู่' },
   CONFIRM_NAME_MISMATCH: { status: 400, message: 'ชื่อที่พิมพ์ไม่ตรงกัน' },
+  RESET_LINK_INVALID: { status: 400, message: 'ลิงก์ตั้งรหัสผ่านใหม่ใช้ไม่ได้หรือหมดอายุแล้ว ขอลิงก์ใหม่ได้' },
   INTERNAL: { status: 500, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' },
 };
 

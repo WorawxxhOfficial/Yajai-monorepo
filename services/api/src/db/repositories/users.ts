@@ -66,3 +66,8 @@ export async function userNames(db: Db, ids: readonly string[]): Promise<Map<str
   const rows = await db.select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, [...ids]));
   return new Map(rows.map((r) => [r.id, r.name]));
 }
+
+export async function findUserById(db: Db, id: string): Promise<UserRow | null> {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return row ?? null;
+}
