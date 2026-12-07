@@ -4,15 +4,14 @@ import {
   type TodayResponse, type Urgent,
 } from '@yajai/contract';
 import {
-  addDays, canAny, dateKey, dayStart, decideOutcome, escalationSteps, medsAt, pillsForRound, roundStart, urgentCandidate,
+  addDays, dateKey, dayStart, escalationSteps, medsAt, pillsForRound, roundStart, urgentCandidate,
   viewRound, type RoundView,
 } from '@yajai/domain';
 import type { Db } from '../db/client';
 import {
   getEscalationSettings, medicationsSince, scheduleOf, type MedicationRow, type PatientForUser,
 } from '../db/repositories/patients';
-import { appendAudit } from '../db/repositories/audit';
-import { lockRoundRecord, roundRecordsBetween, setRoundOutcome, type RoundRecordRow } from '../db/repositories/rounds';
+import { roundRecordsBetween, type RoundRecordRow } from '../db/repositories/rounds';
 import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
@@ -21,14 +20,14 @@ import { factsOf, patientDto, roundRecordDto, roundViewDto, userIdsOf } from './
 /** Days of history scanned for a missed streak (skipped rounds do not break it, BRD 4.6). */
 const URGENT_LOOKBACK_DAYS = 7;
 
-interface PatientContext {
+export interface PatientContext {
   access: PatientForUser;
   meds: MedicationRow[];
   settings: EscalationSettings;
 }
 
 /** Load what the rules need for rounds on or after `fromDate`. */
-async function loadContext(db: Db, access: PatientForUser, fromDate: DateKey): Promise<PatientContext> {
+export async function loadContext(db: Db, access: PatientForUser, fromDate: DateKey): Promise<PatientContext> {
   const [meds, settings] = await Promise.all([
     medicationsSince(db, [access.patient.id], dayStart(fromDate)),
     getEscalationSettings(db, access.patient.id),
@@ -37,7 +36,7 @@ async function loadContext(db: Db, access: PatientForUser, fromDate: DateKey): P
 }
 
 /** Medications that count for one round: those in effect at its start (BRD 4.1). */
-const medsOfRound = (ctx: PatientContext, date: DateKey, round: RoundKey) =>
+export const medsOfRound = (ctx: PatientContext, date: DateKey, round: RoundKey) =>
   medsAt(ctx.meds, roundStart(date, scheduleOf(ctx.access.patient), round)).filter((m) => m.rounds.includes(round));
 
 /** Rounds of a day that have meds; the others have no state at all. */
@@ -45,11 +44,11 @@ const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) =
 
 const recordKey = (date: DateKey, round: RoundKey) => `${date}|${round}`;
 
-function buildView(ctx: PatientContext, now: Date, date: DateKey, round: RoundKey, row?: RoundRecordRow): RoundView {
+export function buildView(ctx: PatientContext, now: Date, date: DateKey, round: RoundKey, row?: RoundRecordRow): RoundView {
   return viewRound(now, date, scheduleOf(ctx.access.patient), round, ctx.settings, factsOf(row));
 }
 
-function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRecordRow | undefined, names: ReadonlyMap<string, string>): RoundViewDto {
+export function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRecordRow | undefined, names: ReadonlyMap<string, string>): RoundViewDto {
   const steps = escalationSteps(v.date, scheduleOf(ctx.access.patient), v.round, ctx.settings, v.facts.snoozes);
   return roundViewDto(v, steps, now, {
     pills: pillsForRound(medsOfRound(ctx, v.date, v.round), v.round),
@@ -116,34 +115,4 @@ export async function roundDetail(deps: Deps, access: PatientForUser, date: Date
   const [row] = (await roundRecordsBetween(db, [access.patient.id], date, date)).filter((r) => r.round === round);
   const names = await userNames(db, row ? userIdsOf([row]) : []);
   return toDto(ctx, buildView(ctx, now, date, round, row), now, row, names);
-}
-
-/**
- * POST .../confirm: a caregiver records "กินแล้ว (ลืมกด)" (FR-D2-2), or backfills a missed round within
- * 24 hours (FR-D2-3). Runs inside the idempotency transaction with the round row locked, so two people
- * confirming at once get one success and one ROUND_ALREADY_CLOSED with the winner's record (FR-D2-5).
- */
-export async function confirmRound(
-  deps: Deps, tx: Db, access: PatientForUser, userId: string, date: DateKey, round: RoundKey,
-): Promise<RoundViewDto> {
-  const now = deps.clock.now();
-  const ctx = await loadContext(tx, access, date);
-  if (medsOfRound(ctx, date, round).length === 0) throw new AppError('ROUND_HAS_NO_MEDS');
-  const pid = access.patient.id;
-  const locked = await lockRoundRecord(tx, pid, date, round);
-  const decision = decideOutcome(buildView(ctx, now, date, round, locked), 'confirm', now);
-  if (!decision.ok) {
-    const names = await userNames(tx, userIdsOf([locked]));
-    throw new AppError(decision.code, decision.code === 'ROUND_ALREADY_CLOSED' ? { record: roundRecordDto(locked, names, now) } : {});
-  }
-  if (decision.value.backfill && !canAny(access.membership.roles, 'backfill')) throw new AppError('FORBIDDEN');
-  const saved = await setRoundOutcome(tx, pid, date, round, {
-    outcome: decision.value.outcome, outcomeAt: now, byUserId: userId, byLineUserId: null, via: 'app', skipReason: null,
-  });
-  await appendAudit(tx, {
-    actorType: 'user', actorId: userId, action: decision.value.backfill ? 'round.backfill' : 'round.confirm',
-    targetType: 'round', targetId: `${pid}/${roundId(date, round)}`, details: { from: locked.outcome, to: saved.outcome }, at: now,
-  });
-  const names = await userNames(tx, userIdsOf([saved]));
-  return toDto(ctx, buildView(ctx, now, date, round, saved), now, saved, names);
 }
