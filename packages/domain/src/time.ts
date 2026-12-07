@@ -66,6 +66,3 @@ export const inWindow = (t: ClockTime, start: ClockTime, end: ClockTime) => {
 /** Night window check for an instant (BRD 4.3 rule 2). */
 export const isNight = (instant: Date, nightStart: ClockTime, nightEnd: ClockTime) =>
   inWindow(fmtTime(instant), nightStart, nightEnd);
-
-export const THAI_DAY_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-export const THAI_DAY_LONG = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];

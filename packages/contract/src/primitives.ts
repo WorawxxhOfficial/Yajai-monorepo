@@ -19,6 +19,10 @@ export const ROUND_LABEL: Record<RoundKey, string> = {
 
 // ------------------------------------------------------------------ time
 
+/** Weekday names, index 0 = Sunday (matches `weekday()` in the domain). */
+export const WEEKDAY_SHORT = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'] as const;
+export const WEEKDAY_LONG = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'] as const;
+
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** "HH:MM", 24-hour, in Asia/Bangkok local time. */
 export const ClockTimeSchema = z.string().regex(CLOCK_TIME, 'expected HH:MM');
@@ -108,8 +112,8 @@ export const DISH_SLOTS = 29;
 
 export const UuidSchema = z.uuid();
 
-/** Device ids are printed on the sticker, e.g. "YJ-0412". */
-export const DeviceIdSchema = z.string().regex(/^YJ-[0-9A-Z]{4}$/, 'expected a device id like YJ-0412');
+/** Device ids are printed on the sticker, e.g. "YJ-7Q3K". */
+export const DeviceIdSchema = z.string().regex(/^YJ-[0-9A-Z]{4}$/, 'expected a device id like YJ-7Q3K');
 export type DeviceId = z.infer<typeof DeviceIdSchema>;
 
 /** Claim code alphabet: A–Z without O and I, digits 2–9 (BRD 5.8). */

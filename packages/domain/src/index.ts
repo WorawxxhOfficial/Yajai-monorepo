@@ -14,4 +14,5 @@ export * from './stats';
 export * from './schedule';
 export * from './permissions';
 export * from './auth';
+export * from './overview';
 export * from './assert';
