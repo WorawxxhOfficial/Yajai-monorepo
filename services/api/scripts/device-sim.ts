@@ -93,6 +93,7 @@ export class DeviceSim {
 
   /** Record an event and try to send the queue. */
   async emit(e: EventInput): Promise<void> {
+    // spreading one member of the union loses the type-payload link for TypeScript; the shape is that member
     this.queue.push({ ...e, bootId: this.bootId, seq: this.seq++, at: this.o.now().toISOString() } as DeviceEvent);
     while (this.queue.length > DEVICE_OFFLINE_QUEUE_MAX) {
       this.queue.shift();

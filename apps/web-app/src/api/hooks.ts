@@ -4,7 +4,7 @@ import {
   useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient,
 } from '@tanstack/react-query';
 import type {
-  AppDeviceCommand, DeviceClaimBody, Pairing, RefillSession, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
+  AppDeviceCommand, DeviceClaimBody, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
 } from '@yajai/contract';
 import { keys, patientScoped } from './keys';
 import { useApi } from './provider';
@@ -209,7 +209,7 @@ export function usePairing(pairingId: string | null) {
     queryKey: keys.pairing(pairingId ?? ''),
     queryFn: () => api.pairing(pairingId ?? ''),
     enabled: pairingId !== null,
-    refetchInterval: (q) => ((q.state.data as Pairing | undefined)?.status === 'waiting' ? DEVICE_WAIT_POLL_MS : false),
+    refetchInterval: (q) => (q.state.data?.status === 'waiting' ? DEVICE_WAIT_POLL_MS : false),
   });
 }
 
@@ -249,7 +249,7 @@ export function useRefill(id: string) {
     queryKey: keys.refill(id),
     queryFn: () => api.refill(id),
     refetchInterval: (q) => {
-      const s = q.state.data as RefillSession | null | undefined;
+      const s = q.state.data;
       return s && !s.deviceReady ? DEVICE_WAIT_POLL_MS : false;
     },
   });
