@@ -30,6 +30,8 @@ Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kep
   [`docs/DEVICE-PROTOCOL.md`](docs/DEVICE-PROTOCOL.md).
 - `services/api/src/worker` — background worker started by `main.ts`: plans reminders (BRD 4.3, 4.6) and sends them
   through `src/notify` (`LINE_MODE=log` keeps them in `/dev/outbox`). LINE webhook: `src/routes/lineWebhook.ts`.
+- `services/api/src/oidc` — Google sign-in (FR-AUTH-2) behind the `GoogleOidc` interface; routes never call Google directly.
+  `services/api/scripts/ops.ts` — operator commands (`reset-password`, `list-devices`, `export-patient`).
 - Planned (BRD 7.2): `firmware/yajai-online`, `deploy/`.
 
 ## Conventions
