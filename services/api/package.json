@@ -11,7 +11,8 @@
     "test": "vitest run --coverage",
     "db:generate": "drizzle-kit generate",
     "device-sim": "tsx scripts/device-sim.ts",
-    "provision-device": "tsx scripts/provision-device.ts"
+    "provision-device": "tsx scripts/provision-device.ts",
+    "seed-test-account": "tsx scripts/seed-test-account.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
