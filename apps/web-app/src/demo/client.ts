@@ -3,7 +3,7 @@
  * the server, so screens cannot tell the difference. Only bundled in VITE_DEMO=1 builds.
  */
 import {
-  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, ERROR_INFO, HISTORY_CSV_HEADER, LINK_CODE_MINUTES, ROUND_OUTCOMES, type DateKey, type ErrorCode, type HistoryResponse, type Me,
+  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, ERROR_INFO, PASSWORD_RESET_MINUTES, HISTORY_CSV_HEADER, LINK_CODE_MINUTES, ROUND_OUTCOMES, type DateKey, type ErrorCode, type HistoryResponse, type Me,
   type Medication as MedicationDto, type MedicationBody, type Patient, type RoundKey, type RoundRecord as RoundRecordDto,
   type RoundState, type RoundView as RoundViewDto, type TodayResponse,
 } from '@yajai/contract';
@@ -102,6 +102,10 @@ export class DemoApiClient implements ApiClient {
   register = async () => DEMO_ME;
   login = async () => DEMO_ME;
   logout = async () => undefined;
+  authConfig = async () => ({ google: false });
+  requestPasswordReset = async () => undefined;
+  /** the demo has no accounts, so no reset link can be valid */
+  resetPassword = async () => { throw fail('RESET_LINK_INVALID'); };
 
   listPatients = async () => {
     const d = demoData.get();
@@ -120,6 +124,28 @@ export class DemoApiClient implements ApiClient {
       refill: { ...d.refill, [id]: { startDate: d.seedDate, nextSlot: 1 } },
     }));
     return patientDto(demoData.get(), id);
+  };
+
+  updatePatient: ApiClient['updatePatient'] = async (pid, body) => {
+    patientOf(demoData.get(), pid);
+    const opt = <T,>(v: T | null | undefined) => (v === null ? undefined : v);
+    demoData.set((d) => ({
+      ...d,
+      patients: d.patients.map((p) => (p.id !== pid ? p : {
+        ...p,
+        name: body.displayName ?? p.name,
+        initial: body.initial ?? p.initial,
+        age: body.age === undefined ? p.age : opt(body.age),
+        phone: body.phone === undefined ? p.phone : opt(body.phone),
+        healthNote: body.healthNote === undefined ? p.healthNote : opt(body.healthNote),
+      })),
+    }));
+    return patientDto(demoData.get(), pid);
+  };
+
+  deletePatient: ApiClient['deletePatient'] = async (pid, confirmName) => {
+    if (patientOf(demoData.get(), pid).name !== confirmName.trim()) throw fail('CONFIRM_NAME_MISMATCH');
+    demoActions.deletePatient(pid);
   };
 
   today = async (pid: string): Promise<TodayResponse> => {
@@ -173,6 +199,20 @@ export class DemoApiClient implements ApiClient {
     const decision = decideSnooze(demoRound(d, pid, date, round), 'caregiver', demoNow(d));
     if (!decision.ok) throw fail(decision.code);
     demoActions.snooze(pid, date, round);
+    const after = demoData.get();
+    return roundDto(after, pid, demoRound(after, pid, date, round));
+  };
+
+  /** the demo device dispenses at once, so the round closes on the press */
+  take: ApiClient['take'] = async (pid, date, round) => {
+    await pause();
+    const d = demoData.get();
+    const p = patientOf(d, pid);
+    if (!p.deviceId) throw fail('DEVICE_NOT_PAIRED');
+    if (!d.devices[p.deviceId]?.online) throw fail('DEVICE_OFFLINE');
+    const decision = decideOutcome(demoRound(d, pid, date, round), 'take', demoNow(d));
+    if (!decision.ok) throw fail(decision.code);
+    demoActions.taken(pid, date, round, decision.value.outcome);
     const after = demoData.get();
     return roundDto(after, pid, demoRound(after, pid, date, round));
   };
@@ -273,6 +313,11 @@ export class DemoApiClient implements ApiClient {
     if (target.role === 'caregiver' && p.members.filter((x) => x.role === 'caregiver').length <= 1) throw fail('LAST_CAREGIVER');
     demoActions.removeMember(pid, userId);
   };
+
+  memberResetLink: ApiClient['memberResetLink'] = async () => ({
+    url: `${window.location.origin}/#/reset/demo-${crypto.randomUUID()}`,
+    expiresAt: new Date(demoNow(demoData.get()).getTime() + PASSWORD_RESET_MINUTES * 60_000).toISOString(),
+  });
 
   claimDevice: ApiClient['claimDevice'] = async (body) => device.claimDevice(body);
   pairing: ApiClient['pairing'] = async (id) => device.pairingStatus(id);

@@ -12,6 +12,10 @@ export type Route =
   | { name: 'history'; patientId?: string }
   | { name: 'settings'; patientId?: string }
   | { name: 'invite'; token: string }
+  /** a password reset link from LINE or a teammate (FR-AUTH-4); works signed out */
+  | { name: 'reset'; token: string }
+  /** onboarding: a new patient in three steps (FR-ONB) */
+  | { name: 'add' }
   /** from the sticker QR: `#/pair?d=YJ-7Q3K&c=ABC234` (FR-PAIR-1) */
   | { name: 'pair'; deviceId: string; code: string };
 
@@ -41,6 +45,8 @@ export function parse(hash: string): Route {
     case 'history': return withPatient('history', parts[1]);
     case 'settings': return withPatient('settings', parts[1]);
     case 'invite': return parts[1] ? { name: 'invite', token: parts[1] } : { name: 'overview' };
+    case 'reset': return parts[1] ? { name: 'reset', token: parts[1] } : { name: 'overview' };
+    case 'add': return { name: 'add' };
     case 'pair': {
       const q = new URLSearchParams(query);
       return { name: 'pair', deviceId: q.get('d') ?? '', code: q.get('c') ?? '' };
@@ -60,6 +66,8 @@ export function useRoute(): Route {
 }
 
 export const go = (path: string) => { window.location.hash = path; };
+/** Like `go`, but replaces the current history entry. */
+export const redirect = (path: string) => { window.location.replace(`#${path}`); };
 export const back = (fallback = '/') => {
   if (window.history.length > 1) window.history.back();
   else go(fallback);

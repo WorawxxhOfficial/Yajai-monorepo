@@ -23,7 +23,9 @@ function useSecondsLeft(iso: string): number {
   return n;
 }
 
-function Waiting({ pairing, patientId, onRetry }: { pairing: Pairing; patientId: string; onRetry: () => void }) {
+interface WaitingProps { pairing: Pairing; patientId: string; onRetry: () => void; onDone: (patientId: string) => void }
+
+function Waiting({ pairing, patientId, onRetry, onDone }: WaitingProps) {
   const q = usePairing(pairing.id);
   const status = q.data?.status ?? pairing.status;
   const seconds = useSecondsLeft(pairing.expiresAt);
@@ -34,8 +36,8 @@ function Waiting({ pairing, patientId, onRetry }: { pairing: Pairing; patientId:
     if (status !== 'confirmed') return;
     paired();
     toast(t.done);
-    go(`/settings/${patientId}`);
-  }, [status, patientId, paired]);
+    onDone(patientId);
+  }, [status, patientId, paired, onDone]);
 
   if (expired) {
     return (
@@ -56,14 +58,17 @@ function Waiting({ pairing, patientId, onRetry }: { pairing: Pairing; patientId:
   );
 }
 
-function ClaimForm({ patients, deviceId, code }: { patients: Patient[]; deviceId: string; code: string }) {
+interface PairFormProps { patients: Patient[]; deviceId: string; code: string; onDone: (patientId: string) => void }
+
+/** The claim form and the wait for the device button; onboarding step 2 uses it too (FR-ONB-3). */
+export function PairForm({ patients, deviceId, code, onDone }: PairFormProps) {
   const [pid, setPid] = useState(patients[0]?.id ?? '');
   const [id, setId] = useState(deviceId);
   const [claimCode, setClaimCode] = useState(code);
   const claim = useClaimDevice();
   const valid = DeviceIdSchema.safeParse(id.trim().toUpperCase()).success && ClaimCodeSchema.safeParse(claimCode.trim().toUpperCase()).success;
 
-  if (claim.data) return <Waiting pairing={claim.data} patientId={pid} onRetry={() => claim.reset()} />;
+  if (claim.data) return <Waiting pairing={claim.data} patientId={pid} onRetry={() => claim.reset()} onDone={onDone} />;
   const submit = () => claim.mutate({ deviceId: id.trim().toUpperCase(), claimCode: claimCode.trim().toUpperCase(), patientId: pid });
   return (
     <form className="card form" onSubmit={(e) => { e.preventDefault(); if (valid && !claim.isPending) submit(); }}>
@@ -87,6 +92,8 @@ function ClaimForm({ patients, deviceId, code }: { patients: Patient[]; deviceId
   );
 }
 
+const toSettings = (patientId: string) => go(`/settings/${patientId}`);
+
 export function Pair({ deviceId, code }: { deviceId: string; code: string }) {
   const q = usePatients();
   return (
@@ -98,7 +105,7 @@ export function Pair({ deviceId, code }: { deviceId: string; code: string }) {
         const mine = q.data.filter((p) => can(p.myRole, 'pair_device'));
         return mine.length === 0
           ? <p className="card muted">{t.noPatient}</p>
-          : <ClaimForm patients={mine} deviceId={deviceId} code={code} />;
+          : <PairForm patients={mine} deviceId={deviceId} code={code} onDone={toSettings} />;
       })()}
     </div>
   );

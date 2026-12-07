@@ -13,6 +13,7 @@ import { PatientScope } from '../ui/PatientScope';
 import { LoadError, Loading, toast } from '../ui/parts';
 import { LineLinks, PushToggle } from './Connections';
 import { Members } from './Members';
+import { DeletePatient, Profile } from './PatientProfile';
 
 const t = m.settings;
 
@@ -145,6 +146,8 @@ function PatientSettings({ p }: { p: Patient }) {
   const standalone = window.matchMedia('(display-mode: standalone)').matches;
   return (
     <>
+      <h2 className="section-title">{t.profile}</h2>
+      <Profile key={p.id} p={p} />
       <h2 className="section-title">{t.members}</h2>
       <Members p={p} />
       {q.isPending && <Loading />}
@@ -170,6 +173,12 @@ function PatientSettings({ p }: { p: Patient }) {
             <p><b>{t.installIphoneLabel}</b>{t.installIphone}</p>
             <p><b>{t.installAndroidLabel}</b>{t.installAndroid}</p>
           </section>
+        </>
+      )}
+      {can(p.myRole, 'delete_patient') && (
+        <>
+          <h2 className="section-title">{t.danger}</h2>
+          <DeletePatient key={p.id} p={p} />
         </>
       )}
     </>
