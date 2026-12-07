@@ -4,6 +4,8 @@ import type { FieldCipher } from './crypto';
 import type { Database } from './db/client';
 import type { DeviceWake } from './deviceWake';
 import type { Env } from './env';
+import type { LogNotifier } from './notify/logNotifier';
+import type { Notifier } from './notify/notifier';
 
 export interface Deps {
   env: Env;
@@ -11,4 +13,6 @@ export interface Deps {
   clock: Clock;
   cipher: FieldCipher;
   deviceWake: DeviceWake;
+  notifier: Notifier;
+  outbox: LogNotifier;
 }

@@ -6,12 +6,14 @@ import { fieldCipher } from './crypto';
 import { openPostgres } from './db/client';
 import { DeviceWake } from './deviceWake';
 import { EnvError, parseEnv } from './env';
+import { makeNotifiers } from './notify';
 
 async function main() {
   const env = parseEnv(process.env);
   const database = await openPostgres(env.DATABASE_URL);
   const app = await buildApp({
     env, database, clock: systemClock, cipher: fieldCipher(env.DATA_ENCRYPTION_KEY), deviceWake: new DeviceWake(),
+    ...makeNotifiers(env, systemClock),
   });
   const shutdown = (signal: string) => {
     app.log.info({ signal }, 'shutting down');

@@ -22,6 +22,29 @@ describe('env (BRD 12.1)', () => {
   });
 });
 
+describe('env for notifications (BRD 12.1)', () => {
+  const vapid = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:ops@yajai.example' };
+  const line = { LINE_CHANNEL_SECRET: 's', LINE_CHANNEL_ACCESS_TOKEN: 't', LINE_BOT_BASIC_ID: '@yajai' };
+
+  it('defaults to the log notifier and no push outside production, with a derived postback key', () => {
+    const env = parseEnv(good);
+    expect(env.lineMode).toBe('log');
+    expect(env.vapid).toBeNull();
+    expect(env.postbackKey).toHaveLength(32);
+  });
+
+  it('needs the LINE, VAPID and postback secrets in production', () => {
+    expect(() => parseEnv({ ...good, NODE_ENV: 'production' })).toThrow(/POSTBACK_SIGNING_KEY[\s\S]*LINE_CHANNEL_SECRET[\s\S]*VAPID_PUBLIC_KEY/);
+    const env = parseEnv({ ...good, NODE_ENV: 'production', POSTBACK_SIGNING_KEY: key, ...line, ...vapid });
+    expect(env).toMatchObject({ lineMode: 'live', vapid: { publicKey: 'pub' } });
+    expect(parseEnv({ ...good, NODE_ENV: 'production', POSTBACK_SIGNING_KEY: key, LINE_MODE: 'log', ...vapid }).lineMode).toBe('log');
+  });
+
+  it('refuses half a VAPID key set', () => {
+    expect(() => parseEnv({ ...good, VAPID_PUBLIC_KEY: 'pub' })).toThrow('all three VAPID');
+  });
+});
+
 describe('field encryption (NFR-8)', () => {
   const c = fieldCipher(key);
   it('round-trips and uses a fresh IV each time', () => {
