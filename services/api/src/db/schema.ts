@@ -206,3 +206,17 @@ export const patientSchedules = pgTable('patient_schedules', {
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
 }, (t) => [index('patient_schedules_patient_idx').on(t.patientId, t.effectiveAt)]);
+
+/** One-time invite links for new caregivers, valid 7 days (FR-SET-1). Only the token's hash is stored. */
+export const invites = pgTable('invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  role: memberRole('role').notNull(),
+  relation: text('relation'),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+  usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('invites_token_hash_unique').on(t.tokenHash), index('invites_patient_idx').on(t.patientId)]);

@@ -3,7 +3,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { MedicationBody } from '@yajai/contract';
 import { required } from '@yajai/domain';
 import type { Db } from '../client';
-import { medications, patients } from '../schema';
+import { medications } from '../schema';
 import type { MedicationRow } from './patients';
 
 /** A patient has a handful of meds; this cap bounds the list and the slot check (FR-MED-1). */
@@ -20,10 +20,6 @@ export async function findActiveMedication(db: Db, id: string): Promise<Medicati
   return row;
 }
 
-/** Serialise med edits of one patient, so two editors cannot overfill a slot together (FR-MED-3). */
-export async function lockPatientMeds(tx: Db, patientId: string): Promise<void> {
-  await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId)).for('update');
-}
 
 export async function insertMedication(tx: Db, patientId: string, body: MedicationBody, at: Date): Promise<MedicationRow> {
   const [row] = await tx.insert(medications).values({

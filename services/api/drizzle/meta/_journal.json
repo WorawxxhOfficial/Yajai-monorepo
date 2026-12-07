@@ -36,6 +36,13 @@
       "when": 1796627977457,
       "tag": "0004_round_records_activity_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796630612554,
+      "tag": "0005_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 /** Patients, their members and escalation settings (BRD 8, FR-ONB-5). */
 import { and, asc, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import {
-  DEFAULT_ESCALATION, type AppRole, type EscalationSettings, type MemberRole, type Schedule,
+  DEFAULT_ESCALATION, PATIENTS_PER_USER_MAX, type AppRole, type EscalationSettings, type MemberRole, type Schedule,
 } from '@yajai/contract';
 import { required, type ScheduleVersion } from '@yajai/domain';
 import type { Db } from '../client';
@@ -9,9 +9,6 @@ import { escalationSettings, medications, patientMembers, patients, patientSched
 
 export type PatientRow = typeof patients.$inferSelect;
 export type MedicationRow = typeof medications.$inferSelect;
-
-/** Max patients one user can see; the overview is not paginated (BRD 9.1 lists only). */
-export const PATIENTS_PER_USER_MAX = 50;
 
 const hhmm = (t: string) => t.slice(0, 5);
 
@@ -41,8 +38,8 @@ export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> 
     consentAt: p.consentAt, createdBy: p.createdBy, createdAt: p.consentAt, updatedAt: p.consentAt,
   }).returning();
   const row = required(inserted, 'inserted patient');
-  await db.insert(patientMembers).values({ patientId: row.id, userId: p.createdBy, role: 'caregiver', isSelf: p.self });
-  await db.insert(patientSchedules).values({ patientId: row.id, effectiveAt: p.consentAt, createdBy: p.createdBy, ...p.schedule });
+  await db.insert(patientMembers).values({ patientId: row.id, userId: p.createdBy, role: 'caregiver', isSelf: p.self, createdAt: p.consentAt });
+  await db.insert(patientSchedules).values({ patientId: row.id, effectiveAt: p.consentAt, createdBy: p.createdBy, createdAt: p.consentAt, ...p.schedule });
   const e = DEFAULT_ESCALATION;
   await db.insert(escalationSettings).values({
     patientId: row.id, repeatPatient: e.repeatPatient, caregiver: e.caregiver, groupDelay: e.group,
@@ -50,6 +47,11 @@ export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> 
     hideDrugNames: e.hideDrugNames, notifyGroupOnTaken: e.notifyGroupOnTaken, lowStockRounds: e.lowStockRounds,
   });
   return row;
+}
+
+/** Serialise changes to one patient's meds or members (FR-MED-3, FR-SET-1): row lock inside the caller's transaction. */
+export async function lockPatient(tx: Db, patientId: string): Promise<void> {
+  await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId)).for('update');
 }
 
 export interface Membership {

@@ -9,9 +9,9 @@ import { required, slotLoads, type MedForSlots } from '@yajai/domain';
 import type { Db } from '../db/client';
 import { appendAudit } from '../db/repositories/audit';
 import {
-  activeMedications, archiveMedication, insertMedication, lockPatientMeds, MEDICATIONS_PER_PATIENT_MAX,
+  activeMedications, archiveMedication, insertMedication, MEDICATIONS_PER_PATIENT_MAX,
 } from '../db/repositories/medications';
-import type { MedicationRow } from '../db/repositories/patients';
+import { lockPatient, type MedicationRow } from '../db/repositories/patients';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 
@@ -35,7 +35,7 @@ interface Change { patientId: string; userId: string; replaces: MedicationRow | 
 /** Add, replace or archive one medication inside a transaction, with the slot check and the audit row. */
 export async function changeMedication(deps: Deps, tx: Db, c: Change): Promise<MedicationSave | null> {
   const now = deps.clock.now();
-  await lockPatientMeds(tx, c.patientId);
+  await lockPatient(tx, c.patientId);
   const others = (await activeMedications(tx, c.patientId)).filter((m) => m.id !== c.replaces?.id);
   if (c.body && !c.replaces && others.length >= MEDICATIONS_PER_PATIENT_MAX) throw new AppError('VALIDATION_FAILED', { max: MEDICATIONS_PER_PATIENT_MAX });
   const crowdedRounds = c.body ? checkSlots([...others, { perDose: c.body.perDose, rounds: c.body.rounds }]) : [];
