@@ -11,7 +11,9 @@ export type Route =
   | { name: 'refill'; patientId?: string }
   | { name: 'history'; patientId?: string }
   | { name: 'settings'; patientId?: string }
-  | { name: 'invite'; token: string };
+  | { name: 'invite'; token: string }
+  /** from the sticker QR: `#/pair?d=YJ-7Q3K&c=ABC234` (FR-PAIR-1) */
+  | { name: 'pair'; deviceId: string; code: string };
 
 /** Tabs that show one patient at a time; without a patient id they open the first patient. */
 export type PatientTab = 'meds' | 'history' | 'settings';
@@ -22,7 +24,8 @@ const isRoundKey = (v: string): v is RoundKey => (ROUND_KEYS as readonly string[
 const withPatient = (name: PatientTab, patientId: string | undefined): Route => (patientId ? { name, patientId } : { name });
 
 export function parse(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/').filter(Boolean);
   switch (parts[0]) {
     case 'round':
       if (parts.length === 4 && DATE_KEY.test(parts[2]) && isRoundKey(parts[3])) {
@@ -38,6 +41,10 @@ export function parse(hash: string): Route {
     case 'history': return withPatient('history', parts[1]);
     case 'settings': return withPatient('settings', parts[1]);
     case 'invite': return parts[1] ? { name: 'invite', token: parts[1] } : { name: 'overview' };
+    case 'pair': {
+      const q = new URLSearchParams(query);
+      return { name: 'pair', deviceId: q.get('d') ?? '', code: q.get('c') ?? '' };
+    }
     default: return { name: 'overview' };
   }
 }

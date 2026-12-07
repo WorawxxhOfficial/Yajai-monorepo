@@ -1,9 +1,10 @@
 /** TanStack Query hooks: the only way components read or change data (AGENTS.md). */
+import { useCallback } from 'react';
 import {
   useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient,
 } from '@tanstack/react-query';
 import type {
-  CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
+  AppDeviceCommand, DeviceClaimBody, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
 } from '@yajai/contract';
 import { keys, patientScoped } from './keys';
 import { useApi } from './provider';
@@ -191,4 +192,76 @@ export function useAcceptInvite() {
 export function useHistoryCsv(id: string) {
   const api = useApi();
   return useMutation({ mutationFn: (v: { from: DateKey; to: DateKey }) => api.historyCsv(id, v.from, v.to) });
+}
+
+/** While the wizard waits for the device to reach a slot, ask every 1.5 s (FR-REF-1). */
+export const DEVICE_WAIT_POLL_MS = 1500;
+
+export function useClaimDevice() {
+  const api = useApi();
+  return useMutation({ mutationFn: (body: DeviceClaimBody) => api.claimDevice(body) });
+}
+
+/** The pairing countdown: asks until the button press arrives or the 60 s run out (FR-PAIR-3). */
+export function usePairing(pairingId: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.pairing(pairingId ?? ''),
+    queryFn: () => api.pairing(pairingId ?? ''),
+    enabled: pairingId !== null,
+    refetchInterval: (q) => (q.state.data?.status === 'waiting' ? DEVICE_WAIT_POLL_MS : false),
+  });
+}
+
+/** A device was paired to the patient: their cards and settings show it. */
+export function useDevicePaired(id: string) {
+  const qc = useQueryClient();
+  // stable, so a screen can call it from an effect
+  return useCallback(() => {
+    void qc.invalidateQueries({ predicate: patientScoped(id) });
+    void qc.invalidateQueries({ queryKey: keys.patients });
+  }, [qc, id]);
+}
+
+export function useUnpairDevice(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: (key: string) => api.unpairDevice(id, key),
+    onSettled: () => { changed(); void qc.invalidateQueries({ queryKey: keys.patients }); },
+  });
+}
+
+export function useDeviceCommand(id: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (v: { type: AppDeviceCommand; key: string }) => api.deviceCommand(id, v.type, v.key) });
+}
+
+export function useSlots(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.slots(id), queryFn: () => api.slots(id) });
+}
+
+export function useRefill(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.refill(id),
+    queryFn: () => api.refill(id),
+    refetchInterval: (q) => {
+      const s = q.state.data;
+      return s && !s.deviceReady ? DEVICE_WAIT_POLL_MS : false;
+    },
+  });
+}
+
+export function useRefillStep(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: (v: { step: RefillStep; key: string }) => api.refillStep(id, v.step, v.key),
+    onSuccess: (session) => qc.setQueryData(keys.refill(id), session),
+    onSettled: changed,
+  });
 }

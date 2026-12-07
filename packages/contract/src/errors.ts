@@ -35,6 +35,7 @@ export const ERROR_CODES = [
   'DEVICE_OFFLINE',
   'PAIRING_EXPIRED',
   'REFILL_NOT_ACTIVE',
+  'REFILL_DEVICE_NOT_READY',
   'CONFIRM_NAME_MISMATCH',
   'INTERNAL',
 ] as const;
@@ -74,6 +75,7 @@ export const ERROR_INFO: Record<ErrorCode, { status: number; message: string }> 
   DEVICE_OFFLINE: { status: 409, message: 'เครื่องออฟไลน์อยู่ กรุณาตรวจสอบไฟและ Wi-Fi ของเครื่อง' },
   PAIRING_EXPIRED: { status: 410, message: 'หมดเวลากดปุ่มที่เครื่อง กรุณาลองใหม่' },
   REFILL_NOT_ACTIVE: { status: 409, message: 'ไม่ได้อยู่ในโหมดเติมยา' },
+  REFILL_DEVICE_NOT_READY: { status: 409, message: 'เครื่องยังหมุนไปไม่ถึงช่องนี้ กรุณารอสักครู่' },
   CONFIRM_NAME_MISMATCH: { status: 400, message: 'ชื่อที่พิมพ์ไม่ตรงกัน' },
   INTERNAL: { status: 500, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' },
 };

@@ -1,19 +1,14 @@
 /**
- * Demo store: the actions the demo `ApiClient` applies, and the read side for the refill wizard that
- * stays on demo data until phase 3. Only bundled in VITE_DEMO=1 builds.
+ * Demo store: the actions the demo `ApiClient` applies, and the read side for the demo clock bar.
+ * Only bundled in VITE_DEMO=1 builds.
  */
 import { useSyncExternalStore } from 'react';
 import { type DateKey, type EscalationSettings, type RoundKey, type Schedule, type SkipReason } from '@yajai/contract';
 import { dateKey } from '@yajai/domain';
 import { demoData } from './data';
-import {
-  dayRounds, demoNow, demoRefill, demoRound, demoUrgent, findPatient, medsOf, memberName, patientOf,
-  recordOf, roundsWithMeds, type DayRound, type DemoUrgent,
-} from './model';
+import { demoNow, recordOf } from './model';
 import { ME, makeSeed, type AppData } from './seed';
-import type { Medication, Patient, RefillState, RoundRecord } from './types';
-
-export type { DayRound };
+import type { Medication, RoundRecord } from './types';
 
 function upsert(rec: RoundRecord) {
   demoData.set((d) => {
@@ -42,6 +37,12 @@ export const demoActions = {
     ...d, meds: d.meds.some((x) => x.id === med.id) ? d.meds.map((x) => (x.id === med.id ? med : x)) : [...d.meds, med],
   })),
   deleteMed: (id: string) => demoData.set((d) => ({ ...d, meds: d.meds.filter((x) => x.id !== id) })),
+  /** pair (`deviceId`) or unpair (null) a patient's device */
+  setDevice: (pid: string, deviceId: string | null, lastSeen: string) => demoData.set((d) => ({
+    ...d,
+    patients: d.patients.map((p) => (p.id === pid ? { ...p, deviceId } : p)),
+    devices: deviceId ? { ...d.devices, [deviceId]: { online: true, lastSeen, slot: 0, trayHasPills: false, fw: '0.1.0' } } : d.devices,
+  })),
   finishRefill: (pid: string) => demoData.set((d) => ({ ...d, refill: { ...d.refill, [pid]: { startDate: d.seedDate, nextSlot: 1 } } })),
   patchEscalation: (pid: string, patch: Partial<EscalationSettings>) =>
     demoData.set((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], ...patch } } })),
@@ -53,35 +54,5 @@ export const demoActions = {
   reset: () => demoData.set(() => makeSeed(dateKey(new Date()))),
 };
 
-export interface Store {
-  data: AppData;
-  now: Date;
-  today: DateKey;
-  me: string;
-  patient: (id: string) => Patient;
-  findPatient: (id: string) => Patient | undefined;
-  memberName: (patientId: string, memberId?: string) => string;
-  medsOf: (patientId: string) => Medication[];
-  roundsWithMeds: (patientId: string) => RoundKey[];
-  dayRounds: (patientId: string, day: DateKey) => DayRound[];
-  round: (patientId: string, date: DateKey, round: RoundKey) => DayRound;
-  urgent: (patientId: string) => DemoUrgent | null;
-  refill: (patientId: string) => RefillState;
-}
-
-export function useStore(): Store & typeof demoActions {
-  const d = useSyncExternalStore(demoData.subscribe, demoData.get);
-  return {
-    data: d, now: demoNow(d), today: d.seedDate, me: ME,
-    patient: (id) => patientOf(d, id),
-    findPatient: (id) => findPatient(d, id),
-    memberName: (pid, mid) => memberName(d, pid, mid),
-    medsOf: (pid) => medsOf(d, pid),
-    roundsWithMeds: (pid) => roundsWithMeds(d, pid),
-    dayRounds: (pid, day) => dayRounds(d, pid, day),
-    round: (pid, date, r) => demoRound(d, pid, date, r),
-    urgent: (pid) => demoUrgent(d, pid),
-    refill: (pid) => demoRefill(d, pid),
-    ...demoActions,
-  };
-}
+/** The demo data, re-rendering on every change (the demo clock bar). */
+export const useDemoData = (): AppData => useSyncExternalStore(demoData.subscribe, demoData.get);

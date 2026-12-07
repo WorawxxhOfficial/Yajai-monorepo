@@ -70,6 +70,9 @@ export const RefillSessionSchema = z.object({
   /** index into plan of the slot being filled */
   index: z.number().int().min(0),
   slot: z.number().int().min(1).max(28),
+  /** the day and round this slot will be dispensed */
+  date: DateKeySchema,
+  round: RoundKeySchema,
   meds: z.array(z.object({ name: z.string(), perDose: z.number().int() })),
   /** the device reported it reached the slot; the "next" button waits for this */
   deviceReady: z.boolean(),

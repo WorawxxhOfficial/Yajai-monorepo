@@ -4,7 +4,8 @@ import {
   type TodayResponse, type Urgent,
 } from '@yajai/contract';
 import {
-  addDays, dateKey, dayStart, escalationSteps, medsAt, pillsForRound, roundStart, scheduleOn, urgentCandidate,
+  addDays, dateKey, dayStart, escalationSteps, isLowStock, medsAt, pillsForRound, refillDueDate, remainingRounds, roundStart,
+  scheduleOn, slotOfRound, urgentCandidate,
   viewRound, type RoundView, type ScheduleVersion,
 } from '@yajai/domain';
 import type { Db } from '../db/client';
@@ -12,11 +13,13 @@ import {
   getEscalationSettings, medicationsSince, scheduleVersions, type MedicationRow, type PatientForUser,
 } from '../db/repositories/patients';
 import { roundRecordsBetween, type RoundRecordRow } from '../db/repositories/rounds';
+import { currentCycle, type RefillRow } from '../db/repositories/refills';
 import { findUrgentAlert } from '../db/repositories/urgent';
 import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
-import { factsOf, patientDto, roundRecordDto, roundViewDto, userIdsOf } from './views';
+import { patientView } from './patients';
+import { factsOf, roundRecordDto, roundViewDto, userIdsOf } from './views';
 
 /** Days of history scanned for a missed streak (skipped rounds do not break it, BRD 4.6). */
 const URGENT_LOOKBACK_DAYS = 7;
@@ -26,16 +29,19 @@ export interface PatientContext {
   meds: MedicationRow[];
   settings: EscalationSettings;
   schedules: ScheduleVersion[];
+  /** the refill cycle the device holds, null before the first refill */
+  cycle: RefillRow | null;
 }
 
 /** Load what the rules need for rounds on or after `fromDate`. */
 export async function loadContext(db: Db, access: PatientForUser, fromDate: DateKey): Promise<PatientContext> {
-  const [meds, settings, schedules] = await Promise.all([
+  const [meds, settings, schedules, cycle] = await Promise.all([
     medicationsSince(db, [access.patient.id], dayStart(fromDate)),
     getEscalationSettings(db, access.patient.id),
     scheduleVersions(db, access.patient.id),
+    currentCycle(db, access.patient.id),
   ]);
-  return { access, meds, settings, schedules };
+  return { access, meds, settings, schedules, cycle };
 }
 
 /** Medications that count for one round: those in effect at its start (BRD 4.1). */
@@ -44,6 +50,21 @@ export const medsOfRound = (ctx: PatientContext, date: DateKey, round: RoundKey)
 
 /** Rounds of a day that have meds; the others have no state at all. */
 export const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) => medsOfRound(ctx, date, r).length > 0);
+
+/** The slot that holds a round's pills in the current cycle, or null when it is outside the cycle or empty. */
+export function slotOfCycle(cycle: RefillRow | null, date: DateKey, round: RoundKey): number | null {
+  if (!cycle) return null;
+  const slot = slotOfRound(cycle.startDate, date, round);
+  return slot !== null && cycle.plan.includes(slot) ? slot : null;
+}
+
+/** Rounds left in the dish and when to refill (BRD 4.8); null before the first refill. */
+export function stockOf(ctx: PatientContext, now: Date): TodayResponse['stock'] {
+  const c = ctx.cycle;
+  if (!c) return null;
+  const left = remainingRounds(c.plan, c.startDate, scheduleOn(ctx.schedules, dateKey(now)), now);
+  return { remainingRounds: left, low: isLowStock(left, ctx.settings.lowStockRounds), refillDueDate: refillDueDate(c.plan, c.startDate) };
+}
 
 export const recordKey = (date: DateKey, round: RoundKey) => `${date}|${round}`;
 
@@ -55,8 +76,7 @@ export function toDto(ctx: PatientContext, v: RoundView, now: Date, row: RoundRe
   const steps = escalationSteps(v.date, scheduleOn(ctx.schedules, v.date), v.round, ctx.settings, v.facts.snoozes);
   return roundViewDto(v, steps, now, {
     pills: pillsForRound(medsOfRound(ctx, v.date, v.round), v.round),
-    // the refill cycle (and so the slot number) arrives with refill mode (BRD phase 3)
-    slot: null,
+    slot: slotOfCycle(ctx.cycle, v.date, v.round),
     record: row ? roundRecordDto(row, names, now) : null,
   });
 }
@@ -109,14 +129,15 @@ export async function today(deps: Deps, access: PatientForUser): Promise<TodayRe
     const row = byKey.get(recordKey(date, r));
     return toDto(ctx, buildView(ctx, now, date, r, row), now, row, names);
   });
+  const patient = await patientView(deps, access);
   return {
-    patient: patientDto(access.patient, access.membership, deps.cipher),
+    patient,
     date,
     serverTime: now.toISOString(),
     rounds,
     urgent: await findUrgent(db, access, now),
-    device: null,
-    stock: null,
+    device: patient.device,
+    stock: stockOf(ctx, now),
   };
 }
 

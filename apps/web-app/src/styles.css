@@ -245,6 +245,9 @@ ul.card, ol.card { list-style: none; margin: 0; }
 .members li { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
 .members li + li { border-top: 1px solid var(--line); }
 .times { text-align: center; }
+/* four time inputs do not fit side by side on a phone: two per row, and inputs may shrink */
+.times input { width: 100%; min-width: 0; }
+@media (max-width: 599px) { .grid4.times { grid-template-columns: repeat(2, 1fr); } }
 .ladder { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
 .ladder b { color: var(--teal); }
 .switchrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -308,3 +311,9 @@ ul.card, ol.card { list-style: none; margin: 0; }
 .invite-link { display: grid; gap: 8px; }
 .invite-link input { width: 100%; font-size: 0.85rem; }
 .link.danger { color: var(--red); }
+
+/* device: pairing, refill and settings */
+.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.form select { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; font-weight: 400; background: #fbfcfb; font: inherit; }
+.notice.info { background: #fdf6e0; color: var(--ink); }
+.countdown { margin: 0 auto; }

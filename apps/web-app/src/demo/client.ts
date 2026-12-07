@@ -8,12 +8,13 @@ import {
   type RoundState, type RoundView as RoundViewDto, type TodayResponse,
 } from '@yajai/contract';
 import {
-  addDays, adherence, daysBetween, decideOutcome, decideSnooze, escalationSteps, isLowStock, refillDueDate, refillPlan,
+  addDays, adherence, dayStart, daysBetween, decideOutcome, decideSnooze, escalationSteps, isLowStock, refillDueDate, refillPlan,
   remainingRounds, slotCheck, slotOfRound, stepFired, validateSchedule,
 } from '@yajai/domain';
 import { ApiError, type ApiClient } from '../api/client';
 import { m } from '../messages';
 import { demoData } from './data';
+import * as device from './device';
 import { demoActions } from './store';
 import {
   dayRounds, demoActivity, demoNow, demoRefill, demoRound, demoUrgent, medsOf, memberName, patientOf, roundsWithMeds, type DayRound,
@@ -25,11 +26,13 @@ const DEMO_ME: Me = { id: ME, email: null, displayName: m.demo.me, lineLinked: t
 
 function patientDto(d: AppData, id: string): Patient {
   const p = patientOf(d, id);
-  const dev = d.devices[p.deviceId];
+  const dev = p.deviceId ? d.devices[p.deviceId] : undefined;
   return {
     id: p.id, displayName: p.name, initial: p.initial, age: p.age ?? null, phone: p.phone ?? null, schedule: p.schedule,
-    myRole: 'caregiver', healthNote: p.healthNote ?? null, lineGroupName: p.groupName ?? null, createdAt: dev.lastSeen,
-    device: { id: p.deviceId, online: dev.online, lastSeenAt: dev.lastSeen, fw: dev.fw, slot: dev.slot, trayHasPills: dev.trayHasPills },
+    myRole: 'caregiver', healthNote: p.healthNote ?? null, lineGroupName: p.groupName ?? null, createdAt: dayStart(d.seedDate).toISOString(),
+    device: p.deviceId && dev
+      ? { id: p.deviceId, online: dev.online, lastSeenAt: dev.lastSeen, fw: dev.fw, slot: dev.slot, trayHasPills: dev.trayHasPills }
+      : null,
   };
 }
 
@@ -105,16 +108,14 @@ export class DemoApiClient implements ApiClient {
 
   createPatient: ApiClient['createPatient'] = async (body) => {
     const id = `p-${Date.now().toString(36)}`;
-    const now = demoNow(demoData.get()).toISOString();
     demoData.set((d) => ({
       ...d,
       patients: [...d.patients, {
-        id, name: body.displayName, initial: body.initial ?? Array.from(body.displayName)[0] ?? '?', deviceId: 'YJ-0000',
+        id, name: body.displayName, initial: body.initial ?? Array.from(body.displayName)[0] ?? '?', deviceId: null,
         schedule: body.schedule ?? DEFAULT_SCHEDULE, members: [{ id: ME, name: m.demo.me, initial: 'อ', role: 'caregiver' }],
       }],
       settings: { ...d.settings, [id]: DEFAULT_ESCALATION },
       refill: { ...d.refill, [id]: { startDate: d.seedDate, nextSlot: 1 } },
-      devices: { ...d.devices, 'YJ-0000': { online: false, lastSeen: now, slot: 0, trayHasPills: false, fw: '0.1.0' } },
     }));
     return patientDto(demoData.get(), id);
   };
@@ -269,5 +270,18 @@ export class DemoApiClient implements ApiClient {
     if (!target) throw notFound();
     if (target.role === 'caregiver' && p.members.filter((x) => x.role === 'caregiver').length <= 1) throw fail('LAST_CAREGIVER');
     demoActions.removeMember(pid, userId);
+  };
+
+  claimDevice: ApiClient['claimDevice'] = async (body) => device.claimDevice(body);
+  pairing: ApiClient['pairing'] = async (id) => device.pairingStatus(id);
+  unpairDevice: ApiClient['unpairDevice'] = async (pid) => device.unpair(pid);
+  deviceCommand: ApiClient['deviceCommand'] = async (pid) => {
+    if (!patientOf(demoData.get(), pid).deviceId) throw notFound();
+  };
+  slots: ApiClient['slots'] = async (pid) => device.slots(pid);
+  refill: ApiClient['refill'] = async (pid) => device.refillState(pid);
+  refillStep: ApiClient['refillStep'] = async (pid, step) => {
+    await pause();
+    return device.refillStep(pid, step);
   };
 }

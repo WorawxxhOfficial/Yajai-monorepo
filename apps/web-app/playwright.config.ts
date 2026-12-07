@@ -6,8 +6,9 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
-const API_PORT = 3000;
-const APP_PORT = 5180;
+export const API_PORT = 3000;
+export const APP_PORT = 5180;
+export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'postgres://yajai:yajai@localhost:5432/yajai_e2e';
 const testKey = (byte: number) => Buffer.alloc(32, byte).toString('base64');
 
 export default defineConfig({
@@ -31,7 +32,7 @@ export default defineConfig({
         NODE_ENV: 'test',
         LOG_LEVEL: 'warn',
         PORT: String(API_PORT),
-        DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://yajai:yajai@localhost:5432/yajai_e2e',
+        DATABASE_URL: E2E_DATABASE_URL,
         PUBLIC_URL: `http://localhost:${APP_PORT}`,
         // fixed keys for a throwaway test database; never used outside e2e
         SESSION_SECRET: testKey(7),

@@ -4,9 +4,10 @@ import {
   GROUP_DELAYS, ROUND_KEYS, type Patient, type Schedule, type Settings as SettingsData, type SettingsPatch,
 } from '@yajai/contract';
 import { can, fmtTime } from '@yajai/domain';
-import { usePatchSettings, useSettings } from '../api/hooks';
+import { useDeviceCommand, usePatchSettings, useSettings, useUnpairDevice } from '../api/hooks';
 import { usePressKeys } from '../api/pressKey';
 import { m } from '../messages';
+import { go } from '../router';
 import { Icon } from '../ui/Icon';
 import { PatientScope } from '../ui/PatientScope';
 import { LoadError, Loading, toast } from '../ui/parts';
@@ -90,16 +91,51 @@ function Notifications({ p, s }: { p: Patient; s: SettingsData['escalation'] }) 
   );
 }
 
+function DeviceActions({ p, id }: { p: Patient; id: string }) {
+  const command = useDeviceCommand(p.id);
+  const unpair = useUnpairDevice(p.id);
+  const keyFor = usePressKeys();
+  const busy = command.isPending || unpair.isPending;
+  // every press is a new command for the device, so it gets a new key
+  const send = (type: 'test' | 'home') =>
+    command.mutate({ type, key: crypto.randomUUID() }, { onSuccess: () => toast(type === 'test' ? t.testSent : t.homeSent) });
+  const drop = () => {
+    if (!window.confirm(t.unpairConfirm(id))) return;
+    unpair.mutate(keyFor({ unpair: id }), { onSuccess: () => toast(t.unpaired) });
+  };
+  return (
+    <div className="stack">
+      {(command.error ?? unpair.error) && <p className="danger small" role="alert">{(command.error ?? unpair.error)?.message}</p>}
+      <div className="grid2">
+        <button type="button" className="btn outline" disabled={busy} onClick={() => send('test')}>{t.testSound}</button>
+        <button type="button" className="btn outline" disabled={busy} onClick={() => send('home')}>{t.home}</button>
+      </div>
+      <button type="button" className="link danger" disabled={busy} onClick={drop}>{t.unpair}</button>
+    </div>
+  );
+}
+
 function Device({ p }: { p: Patient }) {
   const d = p.device;
-  if (!d) return <p className="card muted">{t.noDevice}</p>;
+  const manage = can(p.myRole, 'pair_device');
+  if (!d) {
+    return (
+      <section className="card">
+        <p className="muted">{t.noDevice}</p>
+        {manage && <button type="button" className="btn primary block" onClick={() => go('/pair')}>{t.pair}</button>}
+      </section>
+    );
+  }
   return (
-    <dl className="card facts">
-      <div><dt>{t.deviceId}</dt><dd>{d.id}</dd></div>
-      <div><dt>{t.status}</dt><dd className={d.online ? 'ok-text' : 'danger'}>{d.online ? m.common.online : m.common.offline}</dd></div>
-      {d.lastSeenAt && <div><dt>{t.lastSeen}</dt><dd>{fmtTime(new Date(d.lastSeenAt))}</dd></div>}
-      {d.fw && <div><dt>{t.firmware}</dt><dd>{d.fw}</dd></div>}
-    </dl>
+    <section className="card">
+      <dl className="facts">
+        <div><dt>{t.deviceId}</dt><dd>{d.id}</dd></div>
+        <div><dt>{t.status}</dt><dd className={d.online ? 'ok-text' : 'danger'}>{d.online ? m.common.online : m.common.offline}</dd></div>
+        {d.lastSeenAt && <div><dt>{t.lastSeen}</dt><dd>{fmtTime(new Date(d.lastSeenAt))}</dd></div>}
+        {d.fw && <div><dt>{t.firmware}</dt><dd>{d.fw}</dd></div>}
+      </dl>
+      {manage && <DeviceActions p={p} id={d.id} />}
+    </section>
   );
 }
 

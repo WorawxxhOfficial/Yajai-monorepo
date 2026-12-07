@@ -3,11 +3,12 @@ import { DEFAULT_SCHEDULE, type CreatePatientBodySchema, type Patient } from '@y
 import { validateSchedule } from '@yajai/domain';
 import type { z } from 'zod';
 import { appendAudit } from '../db/repositories/audit';
-import { insertPatient, listPatientsForUser } from '../db/repositories/patients';
+import { deviceOfPatient, devicesOfPatients } from '../db/repositories/devices';
+import { insertPatient, listPatientsForUser, type PatientForUser } from '../db/repositories/patients';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 import { ensurePatientRoom } from './members';
-import { patientDto } from './views';
+import { deviceSummary, patientDto } from './views';
 
 type CreatePatientInput = z.output<typeof CreatePatientBodySchema>;
 
@@ -39,11 +40,23 @@ export async function createPatient(deps: Deps, userId: string, body: CreatePati
       actorType: 'user', actorId: userId, action: 'patient.create', targetType: 'patient', targetId: row.id,
       details: { self: body.self }, at: now,
     });
-    return patientDto(row, { role: 'caregiver', roles: body.self ? ['caregiver', 'patient'] : ['caregiver'] }, deps.cipher);
+    return patientDto(row, { role: 'caregiver', roles: body.self ? ['caregiver', 'patient'] : ['caregiver'] }, deps.cipher, null);
   });
 }
 
 export async function listPatients(deps: Deps, userId: string): Promise<Patient[]> {
-  const rows = await listPatientsForUser(deps.database.db, userId);
-  return rows.map((r) => patientDto(r.patient, r.membership, deps.cipher));
+  const db = deps.database.db;
+  const rows = await listPatientsForUser(db, userId);
+  const now = deps.clock.now();
+  const devices = await devicesOfPatients(db, rows.map((r) => r.patient.id));
+  return rows.map((r) => {
+    const d = devices.get(r.patient.id);
+    return patientDto(r.patient, r.membership, deps.cipher, d ? deviceSummary(d, now) : null);
+  });
+}
+
+/** One patient as the caller sees it, with its device. */
+export async function patientView(deps: Deps, access: PatientForUser): Promise<Patient> {
+  const d = await deviceOfPatient(deps.database.db, access.patient.id);
+  return patientDto(access.patient, access.membership, deps.cipher, d ? deviceSummary(d, deps.clock.now()) : null);
 }

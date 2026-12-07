@@ -18,7 +18,10 @@ import { roundRecordDto, userIdsOf } from './views';
 interface Applied { row: RoundRecordRow; action: string; details: Record<string, unknown> }
 type Apply = (view: RoundView, locked: RoundRecordRow, now: Date) => Promise<Applied>;
 
-interface RoundTarget { access: PatientForUser; userId: string; date: DateKey; round: RoundKey }
+/** Who acts: a signed-in user from the app, or the device reporting a dispense (BRD 4.1 channel `device`). */
+export type RoundActor = { type: 'user'; id: string } | { type: 'device'; id: string };
+interface RoundTarget { access: PatientForUser; actor: RoundActor; date: DateKey; round: RoundKey }
+interface UserTarget extends RoundTarget { actor: { type: 'user'; id: string } }
 
 /** Throw the refusal of a domain decision; a closed round answers with who closed it (FR-D2-5). */
 async function refuse(tx: Db, decision: Decision<unknown>, locked: RoundRecordRow, now: Date): Promise<never> {
@@ -36,29 +39,29 @@ async function onLockedRound(deps: Deps, tx: Db, t: RoundTarget, apply: Apply): 
   const locked = await lockRoundRecord(tx, pid, t.date, t.round);
   const { row, action, details } = await apply(buildView(ctx, now, t.date, t.round, locked), locked, now);
   await appendAudit(tx, {
-    actorType: 'user', actorId: t.userId, action, targetType: 'round', targetId: `${pid}/${roundId(t.date, t.round)}`, details, at: now,
+    actorType: t.actor.type, actorId: t.actor.id, action, targetType: 'round', targetId: `${pid}/${roundId(t.date, t.round)}`, details, at: now,
   });
   const names = await userNames(tx, userIdsOf([row]));
   return toDto(ctx, buildView(ctx, now, t.date, t.round, row), now, row, names);
 }
 
 /** "กินแล้ว (ลืมกด)" while alerting, or a backfill of a missed round within 24 hours (FR-D2-2, FR-D2-3). */
-export const confirmRound = (deps: Deps, tx: Db, t: RoundTarget) => onLockedRound(deps, tx, t, async (view, locked, now) => {
+export const confirmRound = (deps: Deps, tx: Db, t: UserTarget) => onLockedRound(deps, tx, t, async (view, locked, now) => {
   const decision = decideOutcome(view, 'confirm', now);
   if (!decision.ok) return refuse(tx, decision, locked, now);
   if (decision.value.backfill && !canAny(t.access.membership.roles, 'backfill')) throw new AppError('FORBIDDEN');
   const row = await setRoundOutcome(tx, t.access.patient.id, t.date, t.round, {
-    outcome: decision.value.outcome, outcomeAt: now, byUserId: t.userId, byLineUserId: null, via: 'app', skipReason: null,
+    outcome: decision.value.outcome, outcomeAt: now, byUserId: t.actor.id, byLineUserId: null, via: 'app', skipReason: null,
   });
   return { row, action: decision.value.backfill ? 'round.backfill' : 'round.confirm', details: { from: locked.outcome, to: row.outcome } };
 });
 
 /** "ข้ามรอบนี้" with a reason, before or during the round (FR-D2-2, BRD Q5). */
-export const skipRound = (deps: Deps, tx: Db, t: RoundTarget, reason: SkipReason) => onLockedRound(deps, tx, t, async (view, locked, now) => {
+export const skipRound = (deps: Deps, tx: Db, t: UserTarget, reason: SkipReason) => onLockedRound(deps, tx, t, async (view, locked, now) => {
   const decision = decideOutcome(view, 'skip', now);
   if (!decision.ok) return refuse(tx, decision, locked, now);
   const row = await setRoundOutcome(tx, t.access.patient.id, t.date, t.round, {
-    outcome: 'skipped', outcomeAt: now, byUserId: t.userId, byLineUserId: null, via: 'app', skipReason: reason,
+    outcome: 'skipped', outcomeAt: now, byUserId: t.actor.id, byLineUserId: null, via: 'app', skipReason: reason,
   });
   return { row, action: 'round.skip', details: { reason } };
 });
@@ -67,12 +70,33 @@ export const skipRound = (deps: Deps, tx: Db, t: RoundTarget, reason: SkipReason
  * "เตือนอีก 15 นาที" (BRD 4.4). Someone who is both patient and caregiver of themselves snoozes with the
  * caregiver rule from the caregiver app (BRD Q14); the patient rule is for patient mode.
  */
-export const snoozeRound = (deps: Deps, tx: Db, t: RoundTarget) => onLockedRound(deps, tx, t, async (view, locked, now) => {
+export const snoozeRound = (deps: Deps, tx: Db, t: UserTarget) => onLockedRound(deps, tx, t, async (view, locked, now) => {
   const role = canAny(t.access.membership.roles, 'snooze_caregiver') ? 'caregiver' : 'patient';
   const decision = decideSnooze(view, role, now);
   if (!decision.ok) return refuse(tx, decision, locked, now);
   const row = await appendSnooze(tx, t.access.patient.id, t.date, t.round, {
-    role, minutes: decision.value.minutes, at: now.toISOString(), byUserId: t.userId, byLineUserId: null,
+    role, minutes: decision.value.minutes, at: now.toISOString(), byUserId: t.actor.id, byLineUserId: null,
   });
   return { row, action: 'round.snooze', details: { role, minutes: decision.value.minutes } };
 });
+
+/**
+ * The device dispensed a round's pills (event `dispensed`). The device is the truth about the dispense and
+ * its time; the server is the truth about the outcome: a round the server already closed is not changed,
+ * and the refusal is returned so the caller can record it (BRD 10).
+ */
+export async function takeByDevice(
+  deps: Deps, tx: Db, t: RoundTarget & { actor: { type: 'device'; id: string } }, takenAt: Date,
+): Promise<Decision<unknown>> {
+  let outcome: Decision<unknown> = { ok: true, value: null };
+  await onLockedRound(deps, tx, t, async (view, locked) => {
+    const decision = decideOutcome(view, 'take', takenAt);
+    outcome = decision;
+    if (!decision.ok) return { row: locked, action: 'device.dispensed_refused', details: { code: decision.code, at: takenAt.toISOString() } };
+    const row = await setRoundOutcome(tx, t.access.patient.id, t.date, t.round, {
+      outcome: decision.value.outcome, outcomeAt: takenAt, byUserId: null, byLineUserId: null, via: 'device', skipReason: null,
+    });
+    return { row, action: 'round.take', details: { to: row.outcome } };
+  });
+  return outcome;
+}

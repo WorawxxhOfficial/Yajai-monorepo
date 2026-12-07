@@ -11,10 +11,13 @@ import { SESSION_COOKIE } from '@yajai/contract';
 import { at } from '@yajai/domain';
 import { buildApp } from '../src/app';
 import type { Clock } from '../src/clock';
+import { DeviceWake } from '../src/deviceWake';
 import { fieldCipher } from '../src/crypto';
 import { healthChecks, MIGRATIONS_DIR, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
 import { parseEnv } from '../src/env';
+import { provisionDevice, type DeviceCredentials } from '../src/services/provisioning';
+import { DeviceSim, type SimOptions, type SimTransport } from '../scripts/device-sim';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
 
@@ -33,6 +36,7 @@ export class TestClock implements Clock {
   current = at('2026-12-06', '12:22');
   now = () => new Date(this.current);
   set(date: string, hhmm: string) { this.current = at(date, hhmm); }
+  advance(ms: number) { this.current = new Date(this.current.getTime() + ms); }
 }
 
 export interface Harness {
@@ -40,6 +44,7 @@ export interface Harness {
   db: Db;
   clock: TestClock;
   pg: PGlite;
+  deviceWake: DeviceWake;
   close: () => Promise<void>;
 }
 
@@ -49,8 +54,9 @@ export async function startHarness(): Promise<Harness> {
   await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
   const clock = new TestClock();
   const database = { db, ...healthChecks(db), close: () => pg.close() };
-  const app = await buildApp({ env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY) });
-  return { app, db, clock, pg, close: async () => { await app.close(); await pg.close(); } };
+  const deviceWake = new DeviceWake();
+  const app = await buildApp({ env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY), deviceWake });
+  return { app, db, clock, pg, deviceWake, close: async () => { await app.close(); await pg.close(); } };
 }
 
 /** A signed-in user: `call` sends requests with their session cookie. */
@@ -92,4 +98,19 @@ export async function createPatient(agent: Agent, body: Record<string, unknown> 
   const res = await agent.call({ method: 'POST', url: '/api/v1/patients', payload: { displayName: 'คุณยายมาลี', consent: true, ...body } });
   if (res.statusCode !== 201) throw new Error(`create patient failed: ${res.statusCode} ${res.body}`);
   return (res.json() as { id: string }).id;
+}
+
+/** The device simulator talking to this app through `app.inject` (no network). */
+export const injectTransport = (app: FastifyInstance): SimTransport => async (method, url, auth, payload) => {
+  const res = await app.inject({ method, url, headers: { authorization: auth }, ...(payload === undefined ? {} : { payload: payload as object }) });
+  return { status: res.statusCode, body: res.json() };
+};
+
+/** A new device row and a simulator for it, booted (config fetched) and online (status sent). */
+export async function startDevice(h: Harness, opts: Partial<SimOptions> = {}): Promise<{ sim: DeviceSim; creds: DeviceCredentials }> {
+  const creds = await provisionDevice(h.db, h.clock.now());
+  const sim = new DeviceSim({ deviceId: creds.deviceId, secret: creds.secret, transport: injectTransport(h.app), now: h.clock.now, ...opts });
+  await sim.boot();
+  await sim.sendStatus();
+  return { sim, creds };
 }

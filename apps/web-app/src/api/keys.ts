@@ -11,6 +11,9 @@ export const keys = {
   history: (id: string, from: DateKey, to: DateKey) => ['history', id, from, to] as const,
   activity: (id: string) => ['activity', id] as const,
   members: (id: string) => ['members', id] as const,
+  slots: (id: string) => ['slots', id] as const,
+  refill: (id: string) => ['refill', id] as const,
+  pairing: (pairingId: string) => ['pairing', pairingId] as const,
 };
 
 /** Everything about one patient that a change can touch (rounds, meds, history, settings, members). */

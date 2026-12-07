@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
-import { API_PREFIX } from '@yajai/contract';
+import { API_PREFIX, DEVICE_PREFIX } from '@yajai/contract';
 import type { Deps } from './deps';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { deviceRoutes } from './routes/device';
+import { deviceAppRoutes } from './routes/devices';
 import { historyRoutes } from './routes/history';
 import { memberRoutes } from './routes/members';
 import { medicationRoutes } from './routes/medications';
@@ -60,5 +62,7 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(settingsRoutes(deps), { prefix: API_PREFIX });
   await app.register(historyRoutes(deps), { prefix: API_PREFIX });
   await app.register(memberRoutes(deps), { prefix: API_PREFIX });
+  await app.register(deviceAppRoutes(deps), { prefix: API_PREFIX });
+  await app.register(deviceRoutes(deps), { prefix: DEVICE_PREFIX });
   return app;
 }

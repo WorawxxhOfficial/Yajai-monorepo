@@ -25,3 +25,9 @@ export type Pairing = z.infer<typeof PairingSchema>;
 export const PairingParamsSchema = z.object({ id: UuidSchema });
 
 export const AppDeviceCommandBodySchema = z.object({ type: z.enum(['test', 'home']) }).strict();
+export type AppDeviceCommand = z.infer<typeof AppDeviceCommandBodySchema>['type'];
+
+/** Buttons of the refill wizard (FR-REF-1): POST /patients/:id/refill/:step. */
+export const REFILL_STEPS = ['start', 'next', 'back', 'cancel', 'finish'] as const;
+export const RefillStepSchema = z.enum(REFILL_STEPS);
+export type RefillStep = z.infer<typeof RefillStepSchema>;

@@ -68,6 +68,11 @@ export interface PatientForUser {
   membership: Membership;
 }
 
+export async function findPatient(db: Db, id: string): Promise<PatientRow | null> {
+  const [row] = await db.select().from(patients).where(eq(patients.id, id)).limit(1);
+  return row ?? null;
+}
+
 /** Patients the user is a member of, oldest first. */
 export async function listPatientsForUser(db: Db, userId: string): Promise<PatientForUser[]> {
   const rows = await db.select({ p: patients, m: patientMembers }).from(patientMembers)
