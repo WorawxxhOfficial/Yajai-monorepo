@@ -8,6 +8,7 @@ import type { Deps } from './deps';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { medicationRoutes } from './routes/medications';
 import { patientRoutes } from './routes/patients';
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -42,5 +43,6 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(healthRoutes(deps));
   await app.register(authRoutes(deps), { prefix: API_PREFIX });
   await app.register(patientRoutes(deps), { prefix: API_PREFIX });
+  await app.register(medicationRoutes(deps), { prefix: API_PREFIX });
   return app;
 }
