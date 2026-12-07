@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { FOOD_LABEL, ROUND_KEYS, ROUND_LABEL, type FoodTiming, type Medication, type RoundKey } from '@yajai/contract';
+import { FOOD_LABEL, ROUND_KEYS, ROUND_LABEL, type FoodTiming, type RoundKey } from '@yajai/contract';
+import type { Medication } from '../store/demoTypes';
 import { back } from '../router';
 import { useStore } from '../store/store';
 import { TopBar, toast } from '../ui/parts';

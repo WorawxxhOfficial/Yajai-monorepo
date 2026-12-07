@@ -1,13 +1,16 @@
-import { ROUND_LABEL, type Patient } from '@yajai/contract';
-import { escalationSteps, fmtTime, required, parseDateKey, refillDueDate, refillPlan, stepFired, THAI_DAY_LONG } from '@yajai/domain';
+import { ROUND_LABEL, type EscalationSettings } from '@yajai/contract';
+import {
+  escalationSteps, fmtTime, isLowStock, refillDueDate, refillPlan, remainingRounds, required, stepFired, THAI_DAY_LONG, weekday,
+} from '@yajai/domain';
+import type { Patient } from '../store/demoTypes';
 import { go } from '../router';
 import { useStore, type DayRound } from '../store/store';
 import { Avatar, PageHead, roundChipText } from '../ui/parts';
 import { Icon } from '../ui/Icon';
 
-function stageText(p: Patient, r: DayRound, settings: Parameters<typeof escalationSteps>[3], now: Date, groupClaimed: boolean) {
+function stageText(p: Patient, r: DayRound, settings: EscalationSettings, now: Date, groupClaimed: boolean) {
   if (r.snoozedUntil && r.snoozedUntil > now) return `เลื่อนเตือนถึง ${fmtTime(r.snoozedUntil)}`;
-  const steps = escalationSteps(parseDateKey(r.date), p.schedule, r.round, settings).filter((s) => stepFired(s, now));
+  const steps = escalationSteps(r.date, p.schedule, r.round, settings, r.facts.snoozes).filter((s) => stepFired(s, now));
   const last = steps[steps.length - 1]?.kind;
   if (last === 'group' || last === 'final') return groupClaimed ? 'แจ้งกลุ่มแล้ว · มีคนรับเรื่องแล้ว' : 'แจ้งกลุ่มแล้ว · ยังไม่มีใครรับเรื่อง';
   if (last === 'caregiver') return 'ส่ง LINE ถึงคุณแล้ว';
@@ -70,8 +73,12 @@ function PatientCard({ patientId }: { patientId: string }) {
 export function Overview() {
   const s = useStore();
   const lowStock = s.data.patients
-    .map((p) => ({ p, left: refillPlan(s.medsOf(p.id)).filter((x) => x >= s.refill(p.id).nextSlot).length, due: refillDueDate(s.refill(p.id)) }))
-    .filter((x) => x.left <= 12);
+    .map((p) => {
+      const plan = refillPlan(s.medsOf(p.id));
+      const { startDate } = s.refill(p.id);
+      return { p, left: remainingRounds(plan, startDate, p.schedule, s.now), due: refillDueDate(plan, startDate) };
+    })
+    .filter((x) => isLowStock(x.left, s.data.settings[x.p.id].lowStockRounds));
 
   return (
     <div className="screen">
@@ -83,7 +90,7 @@ export function Overview() {
           <span className="stock-icon"><Icon name="info" size={18} /></span>
           <div className="grow">
             <p className="strong">ยาของ{p.name.replace('คุณ', '')}เหลือ {left} รอบ</p>
-            <p className="muted small">ควรเติมภายในวัน{THAI_DAY_LONG[due.getDay()]}</p>
+            {due && <p className="muted small">ควรเติมภายในวัน{THAI_DAY_LONG[weekday(due)]}</p>}
           </div>
           <button type="button" className="link" onClick={() => { s.setActivePatient(p.id); go('/refill'); }}>เติมยา</button>
         </div>

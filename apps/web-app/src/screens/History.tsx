@@ -1,5 +1,5 @@
 import { ROUND_LABEL } from '@yajai/contract';
-import { addDays, adherence, fmtTime, THAI_DAY_SHORT } from '@yajai/domain';
+import { addDays, adherence, dateKey, daysBetween, fmtPercent, fmtTime, THAI_DAY_SHORT, weekday } from '@yajai/domain';
 import { go } from '../router';
 import { useStore, type DayRound } from '../store/store';
 import { PageHead, PatientSwitch, STATE_TONE } from '../ui/parts';
@@ -27,7 +27,7 @@ export function History() {
 
       <section className="card statcard">
         <div>
-          <p className="big">{a.percent}%</p>
+          <p className="big">{fmtPercent(a.percent)}</p>
           <p className="muted small">กินยาครบ {a.taken} จาก {a.total} รอบ</p>
         </div>
         <dl className="mini">
@@ -41,7 +41,7 @@ export function History() {
       <section className="card">
         <div className="hgrid" style={{ gridTemplateColumns: `3.2rem repeat(7, 1fr)` }}>
           <span />
-          {days.map((d, i) => <span key={i} className={`hg-head ${i === 6 ? 'today' : ''}`}>{i === 6 ? 'วันนี้' : THAI_DAY_SHORT[d.getDay()]}</span>)}
+          {days.map((d, i) => <span key={i} className={`hg-head ${i === 6 ? 'today' : ''}`}>{i === 6 ? 'วันนี้' : THAI_DAY_SHORT[weekday(d)]}</span>)}
           {rounds.map((r, ri) => (
             <div key={r} className="hg-row">
               <span className="hg-label">{ROUND_LABEL[r]}</span>
@@ -49,7 +49,7 @@ export function History() {
                 const v = day[ri];
                 return (
                   <button key={di} type="button" className={`hg-cell ${STATE_TONE[v.state]}`}
-                    aria-label={`${THAI_DAY_SHORT[days[di].getDay()]} ${ROUND_LABEL[r]}: ${TONE_LABEL[STATE_TONE[v.state]]}`}
+                    aria-label={`${THAI_DAY_SHORT[weekday(days[di])]} ${ROUND_LABEL[r]}: ${TONE_LABEL[STATE_TONE[v.state]]}`}
                     onClick={() => go(`/round/${pid}/${v.date}/${r}`)} />
                 );
               })}
@@ -79,9 +79,10 @@ export function History() {
   );
 }
 
-function dayLabel(d: Date, today: Date) {
-  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - today.getTime()) / 86_400_000);
+function dayLabel(d: Date, today: string) {
+  const day = dateKey(d);
+  const diff = daysBetween(today, day);
   if (diff === 0) return 'วันนี้';
   if (diff === -1) return 'เมื่อวาน';
-  return THAI_DAY_SHORT[d.getDay()];
+  return THAI_DAY_SHORT[weekday(day)];
 }

@@ -1,7 +1,7 @@
 import {
   OUTCOME_LABEL, ROUND_LABEL, SKIP_REASON_LABEL, type RoundKey, type SkipReason,
 } from '@yajai/contract';
-import { escalationSteps, fmtTime, parseDateKey, slotFor, stepFired, THAI_DAY_LONG, type EscalationStep } from '@yajai/domain';
+import { escalationSteps, fmtTime, slotOfRound, stepFired, THAI_DAY_LONG, weekday, type EscalationStep } from '@yajai/domain';
 import { back } from '../router';
 import { useStore } from '../store/store';
 import { NotFound, TopBar, toast } from '../ui/parts';
@@ -26,11 +26,8 @@ export function RoundDetail({ patientId, date, round }: { patientId: string; dat
   const p = s.findPatient(patientId);
   if (!p) return <NotFound />;
   const r = s.round(patientId, date, round);
-  const day = parseDateKey(date);
-  const steps = escalationSteps(day, p.schedule, round, s.data.settings[patientId]);
-  const refill = s.data.refill[patientId];
-  const dayIndex = Math.round((day.getTime() - parseDateKey(refill.startDate).getTime()) / 86_400_000);
-  const slot = dayIndex >= 0 && dayIndex < 7 ? slotFor(dayIndex, round) : null;
+  const steps = escalationSteps(date, p.schedule, round, s.data.settings[patientId], r.facts.snoozes);
+  const slot = slotOfRound(s.data.refill[patientId].startDate, date, round);
   const short = p.name;
   const open = r.state === 'alerting' || r.state === 'upcoming';
   const lastFired = [...steps].reverse().find((x) => stepFired(x, s.now));
@@ -44,7 +41,7 @@ export function RoundDetail({ patientId, date, round }: { patientId: string; dat
     <div className="screen">
       <TopBar
         title={`${p.name} · รอบ${ROUND_LABEL[round]}`}
-        sub={`${isToday ? '' : `วัน${THAI_DAY_LONG[day.getDay()]} · `}${fmtTime(r.start)} · ยา ${r.pills} เม็ด${slot ? ` · ช่องที่ ${slot}` : ''}`}
+        sub={`${isToday ? '' : `วัน${THAI_DAY_LONG[weekday(date)]} · `}${fmtTime(r.start)} · ยา ${r.pills} เม็ด${slot ? ` · ช่องที่ ${slot}` : ''}`}
       />
 
       <section className="card">
@@ -72,9 +69,9 @@ export function RoundDetail({ patientId, date, round }: { patientId: string; dat
             <span>ปิดรอบ · บันทึกว่าน้องเอเป็นคนยืนยัน</span>
           </button>
           <div className="grid2">
-            <button type="button" className="btn outline" disabled={!!r.record?.snoozedUntil}
+            <button type="button" className="btn outline" disabled={r.facts.snoozes.some((x) => x.role === 'caregiver')}
               onClick={() => { s.snooze(patientId, date, round); toast('เลื่อนเตือนอีก 15 นาที'); }}>
-              {r.record?.snoozedUntil ? 'เลื่อนเตือนแล้ว' : 'เตือนอีก 15 นาที'}
+              {r.facts.snoozes.some((x) => x.role === 'caregiver') ? 'เลื่อนเตือนแล้ว' : 'เตือนอีก 15 นาที'}
             </button>
             <a className="btn outline" href={`tel:${phone.replace(/-/g, '')}`}><Icon name="phone" size={18} /> โทร</a>
           </div>
