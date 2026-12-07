@@ -44,8 +44,9 @@ export async function changeMedication(deps: Deps, tx: Db, c: Change): Promise<M
   const target = required(saved ?? c.replaces, 'a medication to create, update or delete');
   await appendAudit(tx, {
     actorType: 'user', actorId: c.userId, action: !c.replaces ? 'medication.create' : saved ? 'medication.update' : 'medication.delete',
-    targetType: 'medication', targetId: target.id, at: now,
-    details: { patientId: c.patientId, replaces: c.replaces?.id ?? null, name: target.name },
+    // targeted at the patient so the activity feed finds it through the audit index (FR-HIS-3)
+    targetType: 'patient', targetId: c.patientId, at: now,
+    details: { medicationId: target.id, replaces: c.replaces?.id ?? null, name: target.name },
   });
   return saved ? { medication: medicationDto(saved), crowdedRounds } : null;
 }

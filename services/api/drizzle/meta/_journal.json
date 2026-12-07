@@ -29,6 +29,13 @@
       "when": 1796627810641,
       "tag": "0003_backfill_patient_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796627977457,
+      "tag": "0004_round_records_activity_idx",
+      "breakpoints": true
     }
   ]
 }

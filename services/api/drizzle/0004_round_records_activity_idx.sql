@@ -1,0 +1,1 @@
+CREATE INDEX "round_records_patient_outcome_at_idx" ON "round_records" USING btree ("patient_id","outcome_at");

@@ -1,7 +1,10 @@
 /** History grid, adherence, activity feed and CSV export (FR-HIS, BRD 4.9, 9.2). */
 import { z } from 'zod';
-import { DateKeySchema, InstantSchema, RoundKeySchema, RoundStateSchema } from '../primitives';
+import {
+  ActionChannelSchema, DateKeySchema, InstantSchema, RoundKeySchema, RoundOutcomeSchema, RoundStateSchema, SkipReasonSchema,
+} from '../primitives';
 import { pageOf } from './common';
+import { ActorSchema } from './rounds';
 
 export const HISTORY_RANGES = [7, 30] as const;
 
@@ -31,18 +34,34 @@ export const HistoryResponseSchema = z.object({
 });
 export type HistoryResponse = z.infer<typeof HistoryResponseSchema>;
 
-export const ActivityKindSchema = z.enum(['round', 'urgent', 'medication', 'refill', 'settings', 'member']);
-
-export const ActivityItemSchema = z.object({
-  id: z.string(),
-  kind: ActivityKindSchema,
-  at: InstantSchema,
-  /** Thai, ready to show */
-  title: z.string(),
-  detail: z.string(),
-  tone: z.enum(['ok', 'late', 'confirmed', 'skipped', 'missed', 'urgent', 'info']),
-  link: z.object({ date: DateKeySchema, round: RoundKeySchema }).nullable(),
-});
+/**
+ * One line of the activity feed (FR-HIS-3). It carries data, not text: the app words it with its
+ * messages module, so all UI copy stays in one place.
+ */
+export const ActivityItemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('round'),
+    id: z.string(),
+    at: InstantSchema,
+    date: DateKeySchema,
+    round: RoundKeySchema,
+    outcome: RoundOutcomeSchema,
+    by: ActorSchema.nullable(),
+    via: ActionChannelSchema.nullable(),
+    skipReason: SkipReasonSchema.nullable(),
+  }),
+  z.object({
+    kind: z.enum(['urgent_ack', 'medication_create', 'medication_update', 'medication_delete', 'settings_update']),
+    id: z.string(),
+    at: InstantSchema,
+    by: ActorSchema.nullable(),
+    /** the medication name, or the acknowledged streak's round id */
+    subject: z.string().nullable(),
+  }),
+]);
 export type ActivityItem = z.infer<typeof ActivityItemSchema>;
 
 export const ActivityPageSchema = pageOf(ActivityItemSchema);
+
+/** Header of the CSV export for the doctor (FR-HIS-4). */
+export const HISTORY_CSV_HEADER = ['วันที่', 'รอบ', 'เวลานัด', 'ผล', 'เวลาที่บันทึก', 'ผู้บันทึก', 'ช่องทาง', 'เหตุผลที่ข้าม'] as const;

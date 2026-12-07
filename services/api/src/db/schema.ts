@@ -123,6 +123,7 @@ export const roundRecords = pgTable('round_records', {
   updatedAt: updatedAt(),
 }, (t) => [
   primaryKey({ columns: [t.patientId, t.date, t.round] }),
+  index('round_records_patient_outcome_at_idx').on(t.patientId, t.outcomeAt),
   check('round_records_skip_reason', sql`(${t.outcome} = 'skipped') = (${t.skipReason} is not null)`),
   check('round_records_outcome_at', sql`(${t.outcome} is null) = (${t.outcomeAt} is null)`),
 ]);

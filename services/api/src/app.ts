@@ -8,6 +8,7 @@ import type { Deps } from './deps';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { historyRoutes } from './routes/history';
 import { medicationRoutes } from './routes/medications';
 import { patientRoutes } from './routes/patients';
 import { settingsRoutes } from './routes/settings';
@@ -46,5 +47,6 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(patientRoutes(deps), { prefix: API_PREFIX });
   await app.register(medicationRoutes(deps), { prefix: API_PREFIX });
   await app.register(settingsRoutes(deps), { prefix: API_PREFIX });
+  await app.register(historyRoutes(deps), { prefix: API_PREFIX });
   return app;
 }

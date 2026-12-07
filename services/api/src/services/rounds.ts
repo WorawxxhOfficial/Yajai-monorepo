@@ -43,9 +43,9 @@ export const medsOfRound = (ctx: PatientContext, date: DateKey, round: RoundKey)
   medsAt(ctx.meds, roundStart(date, scheduleOn(ctx.schedules, date), round)).filter((m) => m.rounds.includes(round));
 
 /** Rounds of a day that have meds; the others have no state at all. */
-const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) => medsOfRound(ctx, date, r).length > 0);
+export const roundsOn = (ctx: PatientContext, date: DateKey) => ROUND_KEYS.filter((r) => medsOfRound(ctx, date, r).length > 0);
 
-const recordKey = (date: DateKey, round: RoundKey) => `${date}|${round}`;
+export const recordKey = (date: DateKey, round: RoundKey) => `${date}|${round}`;
 
 export function buildView(ctx: PatientContext, now: Date, date: DateKey, round: RoundKey, row?: RoundRecordRow): RoundView {
   return viewRound(now, date, scheduleOn(ctx.schedules, date), round, ctx.settings, factsOf(row));
