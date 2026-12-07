@@ -147,3 +147,18 @@ export const takenOutcome = (start: Date, takenAt: Date): 'on_time' | 'late' =>
 /** Rounds that have at least one medication; others have no state, no alerts and no stats (BRD 4.1). */
 export const roundsWithMeds = (meds: readonly { rounds: readonly RoundKey[] }[]): RoundKey[] =>
   ROUND_KEYS.filter((r) => meds.some((m) => m.rounds.includes(r)));
+
+/** What the "which meds count" rule needs from a medication. */
+export interface DatedMed {
+  rounds: readonly RoundKey[];
+  createdAt: Date;
+  archivedAt: Date | null;
+}
+
+/**
+ * Medications in effect at an instant: added at or before it and not yet archived. A round whose start
+ * has none of these has no state, no alerts and no stats (BRD 4.1), e.g. rounds before the first
+ * medication was entered, or after the last one was removed.
+ */
+export const medsAt = <M extends DatedMed>(meds: readonly M[], instant: Date): M[] =>
+  meds.filter((m) => m.createdAt <= instant && (m.archivedAt === null || m.archivedAt > instant));

@@ -9,3 +9,10 @@ export function can(role: MemberRole, action: Action, ctx: { isClaimer?: boolean
   if (grant === 'if_claimer') return ctx.isClaimer === true;
   return grant === 'yes';
 }
+
+/**
+ * A member can hold more than one role: a caregiver who is also the patient ("ฉันกินยาเอง", FR-ONB-1)
+ * may take pills and edit the schedule. Allowed when any role allows it.
+ */
+export const canAny = (roles: readonly MemberRole[], action: Action, ctx: { isClaimer?: boolean } = {}) =>
+  roles.some((r) => can(r, action, ctx));
