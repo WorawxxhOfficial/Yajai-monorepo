@@ -15,12 +15,17 @@ Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kep
 ## Layout
 
 - `apps/web-prototype` — React 19 + TS + Vite + three.js. Team-facing exploded view of the device.
-- `apps/web-app` — PWA for caregivers and patients. Today it runs on demo data; BRD phase 1+ moves it onto the API.
+- `apps/web-app` — PWA for caregivers and patients. Screens read data only through the `ApiClient` + TanStack Query
+  hooks in `src/api`; UI text lives in `src/messages.ts`. Demo data and the not-yet-migrated demo screens live in
+  `src/demo` and are bundled only when `VITE_DEMO=1` (Vercel); `scripts/check-bundle.mjs` fails a normal build that
+  contains them.
+- `services/api` — Fastify 5 + Drizzle (Postgres; PGlite in tests). Migrations in `drizzle/`, repositories in
+  `src/db/repositories`, rules called from `src/services`, routes in `src/routes`.
 - `packages/contract` — zod schemas for every API body/response (`src/api/*`), the device protocol (`src/device.ts`),
   error codes (`src/errors.ts`) and the permission matrix as data (`src/permissions.ts`).
 - `packages/domain` — pure business rules (BRD section 4), one module per rule group. Unit and property tests
   (fast-check) with vitest; coverage ≥ 95% lines; the suite also runs under a non-Bangkok `TZ`.
-- Planned (BRD 7.2): `services/api`, `firmware/yajai-online`, `deploy/`.
+- Planned (BRD 7.2): `firmware/yajai-online`, `deploy/`.
 
 ## Conventions
 

@@ -9,13 +9,13 @@
 apps/
   web-prototype/   เว็บโชว์ต้นแบบ (React + TypeScript + Vite + three.js)
                    หน้าแรก: Exploded View ของตัวเครื่อง แยกชิ้นส่วน + จำลองการจ่ายยา
-  web-app/         เว็บแอป (PWA) ฝั่งผู้ดูแล · ตอนนี้ใช้ข้อมูลจำลอง ติดตั้งลงหน้าจอโฮมได้
+  web-app/         เว็บแอป (PWA) ฝั่งผู้ดูแล · ต่อ API จริง (build ด้วย VITE_DEMO=1 ได้เวอร์ชันข้อมูลจำลอง)
 packages/
   contract/        zod schema ของ API และโปรโตคอลเครื่อง, รหัส error, ตารางสิทธิ์
   domain/          กติกาทั้งหมดของ BRD หัวข้อ 4: เวลารอบ ขั้นแจ้งเตือน เลื่อนเตือน รับเรื่อง แจ้งด่วน ช่องยา สถิติ (มีเทสต์)
 ```
 
-แผนถัดไปตาม `docs/BRD.md` หัวข้อ 7.2 และ 14: `services/api`, `firmware/yajai-online`, `deploy/`
+`services/api` คือ API (Fastify + Postgres) · แผนถัดไปตาม `docs/BRD.md` หัวข้อ 7.2 และ 14: `firmware/yajai-online`, `deploy/`
 
 ## เอกสาร
 
