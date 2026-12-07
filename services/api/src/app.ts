@@ -16,9 +16,19 @@ import { settingsRoutes } from './routes/settings';
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
+/** Bearer tokens that travel in a path (invite links) are cut out before the URL is logged (NFR-7). */
+export const redactUrl = (url: string) => url.replace(/\/invites\/[^/?#]+/g, '/invites/[redacted]');
+
+interface LoggedRequest { method: string; url: string; hostname?: string; ip?: string; socket?: { remotePort?: number } }
+
 /** pino options: JSON logs with request id (NFR-10); secrets and passwords are redacted (NFR-7). */
 export const loggerOptions = (level: string) => ({
   level,
+  serializers: {
+    req: (req: LoggedRequest) => ({
+      method: req.method, url: redactUrl(req.url), host: req.hostname, remoteAddress: req.ip, remotePort: req.socket?.remotePort,
+    }),
+  },
   redact: {
     paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]', '*.password', '*.healthNote'],
     censor: '[redacted]',
