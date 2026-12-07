@@ -53,7 +53,7 @@ describe('refill mode (FR-REF-1, FR-REF-2, BRD 4.8)', () => {
     const first = await session('start');
     // rounds that already started today stay empty: tomorrow morning is slot 5
     expect(first.plan[0]).toBe(5);
-    expect(first).toMatchObject({ index: 0, slot: 5, deviceReady: false, deviceOnline: true, meds: [{ name: 'ยาทดสอบ', perDose: 1 }] });
+    expect(first).toMatchObject({ index: 0, slot: 5, date: '2026-12-07', round: 'morning', deviceReady: false, deviceOnline: true, meds: [{ name: 'ยาทดสอบ', perDose: 1 }] });
     expect((await step('next')).json().error.code).toBe('REFILL_DEVICE_NOT_READY');
 
     await sim.poll();

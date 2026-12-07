@@ -25,4 +25,9 @@ describe('parse', () => {
     expect(parse('#/invite/abc')).toEqual({ name: 'invite', token: 'abc' });
     expect(parse('#/invite')).toEqual({ name: 'overview' });
   });
+  it('reads the sticker pairing link, with or without its query', () => {
+    expect(parse('#/pair?d=YJ-7Q3K&c=ABC234')).toEqual({ name: 'pair', deviceId: 'YJ-7Q3K', code: 'ABC234' });
+    expect(parse('#/pair')).toEqual({ name: 'pair', deviceId: '', code: '' });
+    expect(parse('#/settings?x=1')).toEqual({ name: 'settings' });
+  });
 });

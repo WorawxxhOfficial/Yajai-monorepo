@@ -1,7 +1,7 @@
 /** `ApiClient` over HTTP: same origin (BRD 7.1 D6), cookie session, every answer parsed with the contract. */
 import {
   AcceptInviteResponseSchema, ActivityPageSchema, API_PREFIX, ApiErrorBodySchema, HistoryResponseSchema, IDEMPOTENCY_HEADER,
-  InviteSchema, MedicationListSchema, MedicationSaveResponseSchema, MembersResponseSchema, MeSchema, OkSchema,
+  InviteSchema, MedicationListSchema, PairingSchema, RefillResponseSchema, SlotsResponseSchema, MedicationSaveResponseSchema, MembersResponseSchema, MeSchema, OkSchema,
   PatientListSchema, PatientSchema, RoundActionResponseSchema, RoundDetailResponseSchema, SettingsSchema, TodayResponseSchema,
   type DateKey, type RoundKey,
 } from '@yajai/contract';
@@ -103,4 +103,18 @@ export class HttpApiClient implements ApiClient {
   removeMember: ApiClient['removeMember'] = async (id, userId, key) => {
     await this.send({ method: 'DELETE', path: `/patients/${enc(id)}/members/${enc(userId)}`, schema: OkSchema, headers: idem(key) });
   };
+  claimDevice: ApiClient['claimDevice'] = (body) => this.send({ method: 'POST', path: '/devices/claim', schema: PairingSchema, body });
+  pairing: ApiClient['pairing'] = (id) => this.send({ method: 'GET', path: `/pairing/${enc(id)}`, schema: PairingSchema });
+  unpairDevice: ApiClient['unpairDevice'] = async (id, key) => {
+    await this.send({ method: 'DELETE', path: `/patients/${enc(id)}/device`, schema: OkSchema, headers: idem(key) });
+  };
+  deviceCommand: ApiClient['deviceCommand'] = async (id, type, key) => {
+    await this.send({ method: 'POST', path: `/patients/${enc(id)}/device/commands`, schema: OkSchema, body: { type }, headers: idem(key) });
+  };
+  slots: ApiClient['slots'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/slots`, schema: SlotsResponseSchema });
+  refill: ApiClient['refill'] = async (id) =>
+    (await this.send({ method: 'GET', path: `/patients/${enc(id)}/refill`, schema: RefillResponseSchema })).session;
+  refillStep: ApiClient['refillStep'] = async (id, step, key) => (await this.send({
+    method: 'POST', path: `/patients/${enc(id)}/refill/${step}`, schema: RefillResponseSchema, body: {}, headers: idem(key),
+  })).session;
 }

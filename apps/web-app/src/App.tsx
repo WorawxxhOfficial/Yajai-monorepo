@@ -9,8 +9,9 @@ import { History } from './screens/History';
 import { InviteAccept } from './screens/InviteAccept';
 import { MedEdit } from './screens/MedEdit';
 import { Meds } from './screens/Meds';
-import { NotYet } from './screens/NotYet';
 import { Overview } from './screens/Overview';
+import { Pair } from './screens/Pair';
+import { Refill } from './screens/Refill';
 import { RoundDetail } from './screens/RoundDetail';
 import { Settings } from './screens/Settings';
 import { Urgent } from './screens/Urgent';
@@ -18,7 +19,7 @@ import { Icon } from './ui/Icon';
 import { LoadError, Loading, ToastHost } from './ui/parts';
 
 // Vite turns the condition into a constant, so normal builds drop the demo chunk entirely (FR-DEMO-2).
-const DemoRoutes = import.meta.env.VITE_DEMO === '1' ? lazy(() => import('./demo/DemoRoutes')) : null;
+const DemoBar = import.meta.env.VITE_DEMO === '1' ? lazy(() => import('./demo/DemoBar').then((x) => ({ default: x.DemoBar }))) : null;
 
 const TABS = [
   { path: '/', name: 'overview', label: m.nav.overview, icon: 'home' },
@@ -30,6 +31,7 @@ const TABS = [
 const tabOf = (route: Route) => {
   if (route.name === 'round' || route.name === 'urgent' || route.name === 'invite') return 'overview';
   if (route.name === 'med-edit' || route.name === 'refill') return 'meds';
+  if (route.name === 'pair') return 'settings';
   return route.name;
 };
 
@@ -43,8 +45,8 @@ function Screen({ route }: { route: Route }) {
     case 'history': return <History patientId={route.patientId} />;
     case 'settings': return <Settings patientId={route.patientId} />;
     case 'invite': return <InviteAccept token={route.token} />;
-    case 'refill':
-      return DemoRoutes ? <Suspense fallback={<Loading />}><DemoRoutes route={route} /></Suspense> : <NotYet />;
+    case 'refill': return <Refill key={route.patientId ?? 'first'} patientId={route.patientId} />;
+    case 'pair': return <Pair key={`${route.deviceId}/${route.code}`} deviceId={route.deviceId} code={route.code} />;
   }
 }
 
@@ -84,7 +86,7 @@ export function App() {
 
   return (
     <div className={`app ${full ? 'full' : ''}`}>
-      {DemoRoutes && <Suspense fallback={null}><DemoRoutes route={null} /></Suspense>}
+      {DemoBar && <Suspense fallback={null}><DemoBar /></Suspense>}
       {!full && <Nav route={route} />}
       <main><Screen route={route} /></main>
       <ToastHost />

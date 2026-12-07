@@ -5,7 +5,7 @@ import { pad2 } from '@yajai/domain';
 import { m } from '../messages';
 import { Icon } from '../ui/Icon';
 import { demoData } from './data';
-import { demoActions, useStore } from './store';
+import { demoActions, useDemoData } from './store';
 
 const PRESETS = [
   { min: 8 * 60 + 15, label: m.labels.round.morning },
@@ -15,11 +15,11 @@ const PRESETS = [
 ];
 
 export function DemoBar() {
-  const s = useStore();
+  const data = useDemoData();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const min = s.data.clockMin;
+  const min = data.clockMin;
 
   // demo data changed (clock or a store action): every query re-reads it
   useEffect(() => demoData.subscribe(() => { void qc.invalidateQueries(); }), [qc]);

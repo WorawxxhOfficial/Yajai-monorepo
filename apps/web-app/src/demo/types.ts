@@ -21,7 +21,8 @@ export interface Patient {
   initial: string;
   age?: number;
   phone?: string;
-  deviceId: string;
+  /** null until a device is paired */
+  deviceId: string | null;
   schedule: Schedule;
   healthNote?: string;
   members: Member[];

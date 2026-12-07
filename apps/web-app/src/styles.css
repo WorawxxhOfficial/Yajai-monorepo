@@ -308,3 +308,9 @@ ul.card, ol.card { list-style: none; margin: 0; }
 .invite-link { display: grid; gap: 8px; }
 .invite-link input { width: 100%; font-size: 0.85rem; }
 .link.danger { color: var(--red); }
+
+/* device: pairing, refill and settings */
+.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.form select { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; font-weight: 400; background: #fbfcfb; font: inherit; }
+.notice.info { background: #fdf6e0; color: var(--ink); }
+.countdown { margin: 0 auto; }

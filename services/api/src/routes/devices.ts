@@ -2,9 +2,8 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   AppDeviceCommandBodySchema, DeviceClaimBodySchema, OkSchema, PairingParamsSchema, PairingSchema, PatientParamsSchema,
-  RefillResponseSchema, SlotsResponseSchema,
+  RefillResponseSchema, RefillStepSchema, SlotsResponseSchema,
 } from '@yajai/contract';
-import { z } from 'zod';
 import type { Db } from '../db/client';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
@@ -15,7 +14,7 @@ import { CommandQueue } from '../services/deviceCommands';
 import { appDeviceCommand, claimDevice, pairingStatus, unpairDevice } from '../services/pairing';
 import { refillState, refillStep, slots } from '../services/refill';
 
-const RefillStepParamsSchema = PatientParamsSchema.extend({ step: z.enum(['start', 'next', 'back', 'cancel', 'finish']) });
+const RefillStepParamsSchema = PatientParamsSchema.extend({ step: RefillStepSchema });
 
 export const deviceAppRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => {
   /** Run `work` in a transaction with a command queue; wake the devices once it has committed. */

@@ -2,7 +2,7 @@
  * The 7 × 4 tray and refill mode (FR-MED-2, FR-REF-1, FR-REF-2, BRD 4.8). The app steps through the plan;
  * the device turns to each slot and reports `refill_slot_ready`, and only then can the app go on.
  */
-import { PILL_SLOTS, type RefillSession, type SlotsResponse } from '@yajai/contract';
+import { PILL_SLOTS, type RefillSession, type RefillStep, type SlotsResponse } from '@yajai/contract';
 import {
   dateKey, deviceOnline, medsForRound, nextSlot, refillPlan, scheduleOn, slotInfo, slotPills, slotStates,
 } from '@yajai/domain';
@@ -50,9 +50,9 @@ export async function slots(deps: Deps, access: PatientForUser): Promise<SlotsRe
 
 function sessionDto(r: RefillRow, meds: readonly MedicationRow[], device: DeviceRow | null, now: Date): RefillSession {
   const slot = r.plan[r.step] ?? r.plan[0] ?? 1;
-  const round = slotInfo(slot, r.startDate).round;
+  const { date, round } = slotInfo(slot, r.startDate);
   return {
-    plan: r.plan, index: r.step, slot,
+    plan: r.plan, index: r.step, slot, date, round,
     meds: medsForRound(meds, round).map((m) => ({ name: m.name, perDose: m.perDose })),
     deviceReady: r.readySlot === slot,
     deviceOnline: device !== null && deviceOnline(device.lastSeenAt, now),
@@ -73,8 +73,6 @@ async function onlineDevice(tx: Db, patientId: string, now: Date): Promise<Devic
   if (!device || !deviceOnline(device.lastSeenAt, now)) throw new AppError('DEVICE_OFFLINE');
   return device;
 }
-
-type Step = 'start' | 'next' | 'back' | 'cancel' | 'finish';
 
 interface StepContext { deps: Deps; tx: Db; q: CommandQueue; access: PatientForUser; userId: string }
 
@@ -124,7 +122,7 @@ async function end(c: StepContext, r: RefillRow, finish: boolean, now: Date): Pr
 }
 
 /** POST /patients/:id/refill/{start,next,back,cancel,finish}. Returns the session after the step. */
-export async function refillStep(c: StepContext, step: Step): Promise<{ session: RefillSession | null }> {
+export async function refillStep(c: StepContext, step: RefillStep): Promise<{ session: RefillSession | null }> {
   const now = c.deps.clock.now();
   const pid = c.access.patient.id;
   let row: RefillRow | null;

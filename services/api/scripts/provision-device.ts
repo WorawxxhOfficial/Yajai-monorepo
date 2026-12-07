@@ -2,6 +2,7 @@
  * Make new devices at the workshop (FR-OPS-1, BRD 11). For each device it adds a row (hashes only) and writes
  *   <out>/<deviceId>/secrets.h   flash with the firmware; never commit (git-ignored)
  *   <out>/stickers.pdf           40 × 40 mm pairing stickers (QR + id + claim code)
+ *   <out>/devices.csv            id and claim code of each device, for the workshop log (no secrets)
  *
  *   DATABASE_URL=... PUBLIC_URL=https://app.example API_BASE=https://api.example \
  *     pnpm --filter @yajai/api provision-device --count 3 --out provisioned
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
     await writeFile(join(out, c.deviceId, 'secrets.h'), secretsHeader(c, env.API_BASE), { mode: 0o600 });
   }
   await writeFile(join(out, 'stickers.pdf'), await stickerPdf(made, env.PUBLIC_URL));
+  await writeFile(join(out, 'devices.csv'), ['deviceId,claimCode', ...made.map((c) => `${c.deviceId},${c.claimCode}`), ''].join('\n'));
   console.warn(`made ${made.length} device(s): ${made.map((c) => c.deviceId).join(', ')}; files in ${out}`);
 }
 

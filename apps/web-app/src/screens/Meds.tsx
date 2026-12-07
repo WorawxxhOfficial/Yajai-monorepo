@@ -1,13 +1,51 @@
-/** Medication list of one patient, filterable by round (FR-MED-1). The tray view arrives with the device in phase 3. */
+/** The 7 × 4 tray (FR-MED-2) and the medication list of one patient, filterable by round (FR-MED-1). */
 import { useState } from 'react';
 import { ROUND_KEYS, type Patient, type RoundKey } from '@yajai/contract';
-import { can, medsForRound } from '@yajai/domain';
-import { useMedications } from '../api/hooks';
+import { can, medsForRound, slotInfo, weekday } from '@yajai/domain';
+import { useMedications, useSlots } from '../api/hooks';
 import { m } from '../messages';
 import { go } from '../router';
 import { Icon } from '../ui/Icon';
 import { PatientScope } from '../ui/PatientScope';
 import { LoadError, Loading } from '../ui/parts';
+
+const LEGEND = ['filled', 'next', 'dispensed', 'empty'] as const;
+
+function Tray({ p }: { p: Patient }) {
+  const q = useSlots(p.id);
+  if (q.isPending) return <Loading />;
+  if (q.isError) return <LoadError message={q.error.message} onRetry={() => void q.refetch()} />;
+  const { cycle, slots, scheduleChangedSinceRefill } = q.data;
+  return (
+    <section className="card">
+      <div className="row between">
+        <p className="strong">{m.meds.tray}</p>
+        {can(p.myRole, 'refill') && <button type="button" className="link" onClick={() => go(`/refill/${p.id}`)}>{m.meds.refill}</button>}
+      </div>
+      {cycle
+        ? <p className="muted small">{m.meds.filledOn(m.labels.weekdayLong[weekday(cycle.startDate)])}</p>
+        : <p className="muted small">{m.meds.noCycle}</p>}
+      {scheduleChangedSinceRefill && <p className="notice info small" role="status">{m.meds.oldSet}</p>}
+      <div className="slotgrid" role="group" aria-label={m.meds.gridLabel}>
+        <span />
+        {ROUND_KEYS.map((r) => <span key={r} className="sg-head">{m.labels.round[r]}</span>)}
+        {Array.from({ length: 7 }, (_, d) => (
+          <div key={d} className="sg-row">
+            <span className="sg-day">{cycle ? m.labels.weekdayShort[weekday(slotInfo(d * 4 + 1, cycle.startDate).date)] : d + 1}</span>
+            {ROUND_KEYS.map((r, ri) => {
+              const s = slots[d * 4 + ri];
+              const label = `${m.meds.slot(d * 4 + ri + 1)} · ${m.meds.legend[s?.state ?? 'empty']}`;
+              return <span key={r} className={`sg-cell ${s?.state ?? 'empty'}`} title={label} aria-label={label} role="img">{s?.state === 'next' ? s.slot : ''}</span>;
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="legend" aria-hidden="true">
+        {LEGEND.map((k) => <span key={k}><i className={`sg-cell ${k}`} /> {m.meds.legend[k]}</span>)}
+      </div>
+    </section>
+  );
+}
 
 function MedList({ p }: { p: Patient }) {
   const q = useMedications(p.id);
@@ -52,7 +90,7 @@ export function Meds({ patientId }: { patientId?: string }) {
       action={(p) => can(p.myRole, 'edit_meds') && (
         <button type="button" className="btn primary sm" onClick={() => go(`/meds/${p.id}/new`)}><Icon name="plus" size={18} /> {m.meds.add}</button>
       )}>
-      {(p) => <MedList p={p} />}
+      {(p) => <><Tray p={p} /><MedList p={p} /></>}
     </PatientScope>
   );
 }

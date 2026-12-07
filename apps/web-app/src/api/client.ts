@@ -3,7 +3,7 @@
  * `DemoApiClient` (only in `VITE_DEMO=1` builds) answers from local demo data with the same shapes.
  */
 import type {
-  ActivityItem, CreateInviteBody, CreatePatientBody, DateKey, ErrorCode, HistoryResponse, LoginBody, Me, Medication,
+  ActivityItem, AppDeviceCommand, CreateInviteBody, DeviceClaimBody, Pairing, RefillSession, RefillStep, SlotsResponse, CreatePatientBody, DateKey, ErrorCode, HistoryResponse, LoginBody, Me, Medication,
   MedicationBody, MedicationSaveResponse, MembersResponse, Patient, RegisterBody, RoundDetailResponse, RoundKey, RoundView,
   Settings, SettingsPatch, SkipReason, TodayResponse,
 } from '@yajai/contract';
@@ -42,6 +42,16 @@ export interface ApiClient {
   createInvite: (patientId: string, body: CreateInviteBody) => Promise<InviteLink>;
   acceptInvite: (token: string, idempotencyKey: Key) => Promise<{ patientId: string }>;
   removeMember: (patientId: string, userId: string, idempotencyKey: Key) => Promise<void>;
+  /** claim code check; the device then waits 60 s for its button (FR-PAIR-1, FR-PAIR-2) */
+  claimDevice: (body: DeviceClaimBody) => Promise<Pairing>;
+  pairing: (pairingId: string) => Promise<Pairing>;
+  unpairDevice: (patientId: string, idempotencyKey: Key) => Promise<void>;
+  deviceCommand: (patientId: string, type: AppDeviceCommand, idempotencyKey: Key) => Promise<void>;
+  /** the 7 × 4 tray (FR-MED-2) */
+  slots: (patientId: string) => Promise<SlotsResponse>;
+  /** the refill session in progress, or null (FR-REF-1) */
+  refill: (patientId: string) => Promise<RefillSession | null>;
+  refillStep: (patientId: string, step: RefillStep, idempotencyKey: Key) => Promise<RefillSession | null>;
 }
 
 /** An error answer from the API (or a network failure, code INTERNAL with status 0). */
