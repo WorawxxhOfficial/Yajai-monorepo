@@ -21,7 +21,12 @@ export function deviceSummary(d: DeviceRow, now: Date): DeviceSummary {
   };
 }
 
-export function patientDto(p: PatientRow, m: Membership, cipher: FieldCipher, device: DeviceSummary | null): Patient {
+/** The care group as the app names it; LINE does not send the group's own name with the link. */
+export const groupLabel = (g: { name: string | null } | null | undefined) => (g ? g.name ?? 'กลุ่ม LINE' : null);
+
+export function patientDto(
+  p: PatientRow, m: Membership, cipher: FieldCipher, device: DeviceSummary | null, group: { name: string | null } | null = null,
+): Patient {
   const isCaregiver = m.roles.includes('caregiver');
   return {
     id: p.id,
@@ -34,7 +39,7 @@ export function patientDto(p: PatientRow, m: Membership, cipher: FieldCipher, de
     // health notes never leave the caregivers (FR-ONB-2, BRD 4.3 rule 6)
     healthNote: isCaregiver && p.healthNoteEnc ? cipher.decrypt(p.healthNoteEnc) : null,
     device,
-    lineGroupName: null,
+    lineGroupName: groupLabel(group),
     createdAt: p.createdAt.toISOString(),
   };
 }

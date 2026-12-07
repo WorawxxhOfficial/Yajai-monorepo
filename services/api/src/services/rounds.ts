@@ -21,7 +21,7 @@ import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 import { patientView } from './patients';
-import { factsOf, roundRecordDto, roundViewDto, stepNotificationDto, userIdsOf, userIdsOfSent, type StepNotification } from './views';
+import { factsOf, groupLabel, roundRecordDto, roundViewDto, stepNotificationDto, userIdsOf, userIdsOfSent, type StepNotification } from './views';
 
 /** Days of history scanned for a missed streak (skipped rounds do not break it, BRD 4.6). */
 const URGENT_LOOKBACK_DAYS = 7;
@@ -94,7 +94,7 @@ export async function sentBetween(db: Db, patient: PatientRow, from: DateKey, to
   const rows = await notificationsBetween(db, patient.id, from, to);
   if (rows.length === 0) return new Map();
   const [users, group] = await Promise.all([userNames(db, userIdsOfSent(rows)), groupOfPatient(db, patient.id)]);
-  const names = { users, patient: patient.displayName, group: group?.name ?? 'กลุ่ม LINE' };
+  const names = { users, patient: patient.displayName, group: groupLabel(group) ?? 'กลุ่ม LINE' };
   const out = new Map<string, StepNotification[]>();
   for (const n of rows) {
     const key = recordKey(n.date, n.round);

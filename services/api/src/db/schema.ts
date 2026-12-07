@@ -5,7 +5,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp,
+  bigint, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp,
   uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import { ROUND_KEYS, ROUND_OUTCOMES } from '@yajai/contract';
@@ -273,6 +273,8 @@ export const deviceCommands = pgTable('device_commands', {
   ackedAt: instant('acked_at'),
   result: text('result'),
   error: text('error'),
+  /** the order commands were queued: several queued in one transaction share created_at (refill end, then home) */
+  seq: bigint('seq', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
   createdAt: createdAt(),
 }, (t) => [index('device_commands_pending_idx').on(t.deviceId, t.ackedAt, t.expiresAt)]);
 

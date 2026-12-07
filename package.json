@@ -17,6 +17,7 @@
     "e2e": "pnpm --filter @yajai/web-app e2e",
     "provision-device": "pnpm --filter @yajai/api provision-device",
     "device-sim": "pnpm --filter @yajai/api device-sim",
+    "gen-vapid": "pnpm --filter @yajai/api gen-vapid",
     "seed-test-account": "pnpm --filter @yajai/api seed-test-account"
   },
   "devDependencies": {

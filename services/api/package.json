@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "device-sim": "tsx scripts/device-sim.ts",
     "provision-device": "tsx scripts/provision-device.ts",
+    "gen-vapid": "tsx scripts/gen-vapid.ts",
     "seed-test-account": "tsx scripts/seed-test-account.ts"
   },
   "dependencies": {

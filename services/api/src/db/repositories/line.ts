@@ -50,6 +50,13 @@ export async function groupOfPatient(db: Db, patientId: string): Promise<LineGro
   return row ?? null;
 }
 
+/** Care groups of several patients in one query. */
+export async function groupsOfPatients(db: Db, patientIds: readonly string[]): Promise<Map<string, LineGroupRow>> {
+  if (patientIds.length === 0) return new Map();
+  const rows = await db.select().from(lineGroups).where(inArray(lineGroups.patientId, [...patientIds]));
+  return new Map(rows.map((r) => [r.patientId, r]));
+}
+
 export async function findLineGroup(db: Db, lineGroupId: string): Promise<LineGroupRow | null> {
   const [row] = await db.select().from(lineGroups).where(eq(lineGroups.lineGroupId, lineGroupId)).limit(1);
   return row ?? null;

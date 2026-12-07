@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { LineStatusSchema, LinkCodeResponseSchema, type PostbackAction, type PostbackData } from '@yajai/contract';
+import { LineStatusSchema, LinkCodeResponseSchema, PatientListSchema, type PostbackAction, type PostbackData } from '@yajai/contract';
 import { buildApp } from '../src/app';
 import { roundRecords } from '../src/db/schema';
 import { parseEnv } from '../src/env';
@@ -129,6 +129,8 @@ describe('linking (FR-LINE-1…3, FR-LINE-7)', () => {
   it('links the patient’s own LINE and a care group, one group per patient', async () => {
     await linkAll();
     expect(await status()).toMatchObject({ meLinked: true, patientLinked: true, groupLinked: true });
+    const list = PatientListSchema.parse((await nongA.call({ method: 'GET', url: '/api/v1/patients' })).json());
+    expect(list.items.find((x) => x.id === pid)?.lineGroupName).toBe('กลุ่ม LINE');
     const otherPatient = await createPatient(nongA, { displayName: 'คุณตา' });
     const res = await nongA.call({ method: 'POST', url: `/api/v1/patients/${otherPatient}/line/link-code`, payload: { purpose: 'group' } });
     const c = LinkCodeResponseSchema.parse(res.json());

@@ -8,6 +8,7 @@ import { insertPatient, listPatientsForUser, type PatientForUser } from '../db/r
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 import { ensurePatientRoom } from './members';
+import { groupOfPatient, groupsOfPatients } from '../db/repositories/line';
 import { deviceSummary, patientDto } from './views';
 
 type CreatePatientInput = z.output<typeof CreatePatientBodySchema>;
@@ -48,15 +49,16 @@ export async function listPatients(deps: Deps, userId: string): Promise<Patient[
   const db = deps.database.db;
   const rows = await listPatientsForUser(db, userId);
   const now = deps.clock.now();
-  const devices = await devicesOfPatients(db, rows.map((r) => r.patient.id));
+  const ids = rows.map((r) => r.patient.id);
+  const [devices, groups] = await Promise.all([devicesOfPatients(db, ids), groupsOfPatients(db, ids)]);
   return rows.map((r) => {
     const d = devices.get(r.patient.id);
-    return patientDto(r.patient, r.membership, deps.cipher, d ? deviceSummary(d, now) : null);
+    return patientDto(r.patient, r.membership, deps.cipher, d ? deviceSummary(d, now) : null, groups.get(r.patient.id));
   });
 }
 
 /** One patient as the caller sees it, with its device. */
 export async function patientView(deps: Deps, access: PatientForUser): Promise<Patient> {
-  const d = await deviceOfPatient(deps.database.db, access.patient.id);
-  return patientDto(access.patient, access.membership, deps.cipher, d ? deviceSummary(d, deps.clock.now()) : null);
+  const [d, group] = await Promise.all([deviceOfPatient(deps.database.db, access.patient.id), groupOfPatient(deps.database.db, access.patient.id)]);
+  return patientDto(access.patient, access.membership, deps.cipher, d ? deviceSummary(d, deps.clock.now()) : null, group);
 }

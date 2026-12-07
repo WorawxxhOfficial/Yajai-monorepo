@@ -95,7 +95,7 @@ export async function pendingCommands(db: Db, deviceId: string, now: Date, redel
   return db.select().from(deviceCommands).where(and(
     eq(deviceCommands.deviceId, deviceId), isNull(deviceCommands.ackedAt), sql`${deviceCommands.expiresAt} > ${now}`,
     or(isNull(deviceCommands.deliveredAt), lt(deviceCommands.deliveredAt, redeliverBefore)),
-  )).orderBy(asc(deviceCommands.createdAt), asc(deviceCommands.id)).limit(COMMANDS_PER_POLL);
+  )).orderBy(asc(deviceCommands.seq)).limit(COMMANDS_PER_POLL);
 }
 
 export async function markDelivered(db: Db, ids: readonly string[], at: Date): Promise<void> {
