@@ -98,7 +98,10 @@ describe('refill mode (FR-REF-1, FR-REF-2, BRD 4.8)', () => {
     const a = await session('start');
     const again = await session('start');
     expect(again.plan).toEqual(a.plan);
+    await sim.poll();
     expect((await step('cancel')).json()).toEqual({ session: null });
+    // BRD 4.8: cancelling sends the dish home (regression: only refill_end was sent)
+    expect((await sim.poll()).map((c) => c.type)).toEqual(['refill_end', 'home']);
     expect((await step('next')).json().error.code).toBe('REFILL_NOT_ACTIVE');
     expect((await slots()).cycle).toBeNull();
   });

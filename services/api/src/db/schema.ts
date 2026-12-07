@@ -5,7 +5,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp,
+  bigint, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint, text, time, timestamp,
   uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import { ROUND_KEYS, ROUND_OUTCOMES } from '@yajai/contract';
@@ -273,6 +273,8 @@ export const deviceCommands = pgTable('device_commands', {
   ackedAt: instant('acked_at'),
   result: text('result'),
   error: text('error'),
+  /** the order commands were queued: several queued in one transaction share created_at (refill end, then home) */
+  seq: bigint('seq', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
   createdAt: createdAt(),
 }, (t) => [index('device_commands_pending_idx').on(t.deviceId, t.ackedAt, t.expiresAt)]);
 
@@ -314,3 +316,94 @@ export const refillCycles = pgTable('refill_cycles', {
   index('refill_cycles_patient_idx').on(t.patientId, t.completedAt),
   uniqueIndex('refill_cycles_one_open').on(t.patientId).where(sql`${t.completedAt} is null and ${t.cancelledAt} is null`),
 ]);
+
+export const notificationChannel = pgEnum('notification_channel', ['line', 'push']);
+export const notificationStatus = pgEnum('notification_status', ['pending', 'sent', 'failed']);
+export const recipientKind = pgEnum('recipient_kind', ['patient', 'caregiver', 'group']);
+
+/**
+ * Every message the worker sends (BRD 4.3, 8). A row is written before the send, so a restart never sends it
+ * twice (rule 7): unique (patient, date, round, step, recipient). `recipient` is the address (`line:U…`,
+ * `push:<subscription id>`, `group:C…`); `person` is who it reaches, for the per-round caps (rule 4).
+ * `message` is the rendered message, so a retry after a restart sends the same thing.
+ */
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  date: date('date', { mode: 'string' }).notNull(),
+  round: roundKey('round').notNull(),
+  /** a ladder step, or close/taken/urgent/urgent_1/urgent_2/tray/late_dispense */
+  step: text('step').notNull(),
+  /** true for reminders that count against the cap; close-out and taken messages do not */
+  reminder: boolean('reminder').notNull(),
+  recipientKind: recipientKind('recipient_kind').notNull(),
+  channel: notificationChannel('channel').notNull(),
+  recipient: text('recipient').notNull(),
+  person: text('person').notNull(),
+  message: jsonb('message').notNull(),
+  status: notificationStatus('status').notNull().default('pending'),
+  attempts: smallint('attempts').notNull().default(0),
+  nextAttemptAt: instant('next_attempt_at').notNull(),
+  sentAt: instant('sent_at'),
+  error: text('error'),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('notifications_once').on(t.patientId, t.date, t.round, t.step, t.recipient),
+  index('notifications_due_idx').on(t.status, t.nextAttemptAt),
+]);
+
+export const lineOwnerType = pgEnum('line_owner_type', ['user', 'patient']);
+
+/** A LINE private chat linked to an app account or to a patient (FR-LINE-2). */
+export const lineLinks = pgTable('line_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerType: lineOwnerType('owner_type').notNull(),
+  ownerId: uuid('owner_id').notNull(),
+  lineUserId: text('line_user_id').notNull(),
+  linkedAt: instant('linked_at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('line_links_line_user_unique').on(t.lineUserId),
+  index('line_links_owner_idx').on(t.ownerType, t.ownerId),
+]);
+
+/** The LINE group that cares for a patient: one per patient, one patient per group (FR-LINE-3). */
+export const lineGroups = pgTable('line_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  lineGroupId: text('line_group_id').notNull(),
+  name: text('name'),
+  linkedAt: instant('linked_at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('line_groups_patient_unique').on(t.patientId),
+  uniqueIndex('line_groups_group_unique').on(t.lineGroupId),
+]);
+
+export const linkPurpose = pgEnum('link_purpose', ['private', 'group']);
+
+/** One-time 6-digit codes typed into LINE, 10 minutes (FR-LINE-1). Only the hash is stored. */
+export const linkCodes = pgTable('link_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  codeHash: text('code_hash').notNull(),
+  purpose: linkPurpose('purpose').notNull(),
+  patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+  createdAt: createdAt(),
+}, (t) => [
+  index('link_codes_hash_idx').on(t.codeHash),
+  check('link_codes_group_has_patient', sql`${t.purpose} = 'private' or ${t.patientId} is not null`),
+]);
+
+/** Browser push subscriptions (FR-PUSH). A 404/410 from the push service deletes the row (FR-PUSH-3). */
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  userAgent: text('user_agent'),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('push_subscriptions_endpoint_unique').on(t.endpoint), index('push_subscriptions_user_idx').on(t.userId)]);

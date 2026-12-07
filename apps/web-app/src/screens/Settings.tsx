@@ -11,6 +11,7 @@ import { go } from '../router';
 import { Icon } from '../ui/Icon';
 import { PatientScope } from '../ui/PatientScope';
 import { LoadError, Loading, toast } from '../ui/parts';
+import { LineLinks, PushToggle } from './Connections';
 import { Members } from './Members';
 
 const t = m.settings;
@@ -156,6 +157,10 @@ function PatientSettings({ p }: { p: Patient }) {
           <Notifications p={p} s={q.data.escalation} />
         </>
       )}
+      <h2 className="section-title">{m.line.title}</h2>
+      <LineLinks p={p} />
+      <h2 className="section-title">{m.push.title}</h2>
+      <PushToggle />
       <h2 className="section-title">{t.device}</h2>
       <Device p={p} />
       {!standalone && (

@@ -4,18 +4,21 @@ import { addMinutes, loginLockedUntil, LOGIN_LOOKBACK_MINUTES } from '@yajai/dom
 import {
   clearLoginFailures, findUserByEmail, insertUser, loginFailuresSince, recordLoginFailure, type UserRow,
 } from '../db/repositories/users';
+import { linksOfOwners } from '../db/repositories/line';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
 import { hashPassword, verifyPassword } from './passwords';
 
-export const meDto = (deps: Deps, u: UserRow): Me => ({
-  id: u.id,
-  email: u.email,
-  displayName: u.displayName,
-  // LINE linking arrives in BRD phase 4
-  lineLinked: false,
-  isOperator: u.email !== null && deps.env.OPERATOR_EMAILS.includes(u.email),
-});
+export async function meDto(deps: Deps, u: UserRow): Promise<Me> {
+  const links = await linksOfOwners(deps.database.db, 'user', [u.id]);
+  return {
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    lineLinked: links.length > 0,
+    isOperator: u.email !== null && deps.env.OPERATOR_EMAILS.includes(u.email),
+  };
+}
 
 export async function register(deps: Deps, body: RegisterBody): Promise<UserRow> {
   const passwordHash = await hashPassword(body.password);

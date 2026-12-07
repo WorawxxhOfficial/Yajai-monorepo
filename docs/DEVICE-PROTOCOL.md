@@ -125,7 +125,7 @@ version goes up, so its next status gets `refetchConfig: true`.
 the slots from today (rounds that already started today stay empty) and queues `refill_goto` for the first one.
 The device turns and sends `refill_slot_ready`; only then does "next" work (`REFILL_DEVICE_NOT_READY` before).
 Each step queues the next `refill_goto`. Finishing (only at the last slot, once ready) stores the new cycle,
-queues `refill_end` and `reload_config`. Cancelling keeps the old cycle and queues `refill_end`.
+queues `refill_end` and `reload_config`. Cancelling keeps the old cycle and queues `refill_end` then `home` (BRD 4.8).
 
 **Unpairing (FR-PAIR-4).** The app's "ยกเลิกการจับคู่" frees the device, cancels an open refill and queues
 `reload_config`, after which the device gets the unpaired config.

@@ -16,6 +16,7 @@ import { findPatient, getEscalationSettings, scheduleVersions } from '../db/repo
 import { currentCycle } from '../db/repositories/refills';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
+import { noteToCaregivers } from '../worker/deviceNotes';
 import { onPairConfirmed } from './pairing';
 import { onRefillSlotReady } from './refill';
 import { takeByDevice } from './roundActions';
@@ -69,7 +70,16 @@ async function applyEvent(deps: Deps, tx: Db, device: DeviceRow, e: DeviceEvent,
       const takenAt = new Date(Math.min(Date.parse(e.at), now.getTime()));
       // the device acts for the patient it is paired with
       const access = { patient, membership: { role: 'patient' as const, roles: ['patient' as const] } };
-      await takeByDevice(deps, tx, { access, actor: { type: 'device', id: device.id }, date: e.payload.date, round: e.payload.round }, takenAt);
+      const { decision, missedBefore } = await takeByDevice(deps, tx, { access, actor: { type: 'device', id: device.id }, date: e.payload.date, round: e.payload.round }, takenAt);
+      // pills left the device after the round closed: the outcome stays, a caregiver should check (BRD Q19)
+      if (!decision.ok && missedBefore) {
+        await noteToCaregivers(deps, tx, patient, e.payload.date, e.payload.round, 'late_dispense', now);
+      }
+      return;
+    }
+    case 'tray_timeout': {
+      const patient = device.patientId ? await findPatient(tx, device.patientId) : null;
+      if (patient) await noteToCaregivers(deps, tx, patient, e.payload.date, e.payload.round, 'tray', now);
       return;
     }
     case 'error':
@@ -78,8 +88,8 @@ async function applyEvent(deps: Deps, tx: Db, device: DeviceRow, e: DeviceEvent,
         details: { code: e.payload.code, message: e.payload.message }, at: now,
       });
       return;
-    // stored for history and the worker (tray timeouts arrive with phase 4)
-    case 'round_alert': case 'tray_picked': case 'tray_timeout': case 'snoozed': case 'skipped_to_bin': case 'homed':
+    // stored for history only
+    case 'round_alert': case 'tray_picked': case 'snoozed': case 'skipped_to_bin': case 'homed':
       return;
   }
 }

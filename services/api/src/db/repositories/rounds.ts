@@ -44,3 +44,11 @@ export async function appendSnooze(tx: Db, patientId: string, date: DateKey, rou
     .returning();
   return required(row, 'snoozed round record');
 }
+
+/** Record who in the LINE group took the round (BRD 4.5), on a locked round record. */
+export async function setRoundClaim(tx: Db, patientId: string, date: DateKey, round: RoundKey, lineUserId: string, at: Date): Promise<RoundRecordRow> {
+  const [row] = await tx.update(roundRecords).set({ claimedByLineUserId: lineUserId, claimedAt: at, updatedAt: sql`now()` })
+    .where(and(eq(roundRecords.patientId, patientId), eq(roundRecords.date, date), eq(roundRecords.round, round)))
+    .returning();
+  return required(row, 'claimed round record');
+}

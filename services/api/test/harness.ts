@@ -11,7 +11,10 @@ import { SESSION_COOKIE } from '@yajai/contract';
 import { at } from '@yajai/domain';
 import { buildApp } from '../src/app';
 import type { Clock } from '../src/clock';
+import type { Deps } from '../src/deps';
+import { Background } from '../src/background';
 import { DeviceWake } from '../src/deviceWake';
+import { LogNotifier } from '../src/notify/logNotifier';
 import { fieldCipher } from '../src/crypto';
 import { healthChecks, MIGRATIONS_DIR, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
@@ -29,6 +32,8 @@ export const TEST_ENV = parseEnv({
   SESSION_SECRET: KEY,
   DATA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
   OPERATOR_EMAILS: 'operator@yajai.test',
+  LINE_CHANNEL_SECRET: 'line-test-secret',
+  LINE_BOT_BASIC_ID: '@yajai-test',
 });
 
 /** A clock tests move by hand. Starts at 12:22 Thai time on Sunday 6 Dec 2026. */
@@ -45,6 +50,8 @@ export interface Harness {
   clock: TestClock;
   pg: PGlite;
   deviceWake: DeviceWake;
+  outbox: LogNotifier;
+  deps: Deps;
   close: () => Promise<void>;
 }
 
@@ -55,8 +62,10 @@ export async function startHarness(): Promise<Harness> {
   const clock = new TestClock();
   const database = { db, ...healthChecks(db), close: () => pg.close() };
   const deviceWake = new DeviceWake();
-  const app = await buildApp({ env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY), deviceWake });
-  return { app, db, clock, pg, deviceWake, close: async () => { await app.close(); await pg.close(); } };
+  const outbox = new LogNotifier(clock.now);
+  const deps: Deps = { env: TEST_ENV, database, clock, cipher: fieldCipher(TEST_ENV.DATA_ENCRYPTION_KEY), deviceWake, notifier: outbox, outbox, background: new Background() };
+  const app = await buildApp(deps);
+  return { app, db, clock, pg, deviceWake, outbox, deps, close: async () => { await app.close(); await pg.close(); } };
 }
 
 /** A signed-in user: `call` sends requests with their session cookie. */

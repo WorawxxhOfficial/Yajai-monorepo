@@ -1,9 +1,10 @@
 /** Patients, their members and escalation settings (BRD 8, FR-ONB-5). */
-import { and, asc, desc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   DEFAULT_ESCALATION, PATIENTS_PER_USER_MAX, type AppRole, type EscalationSettings, type MemberRole, type Schedule,
 } from '@yajai/contract';
 import { required, type ScheduleVersion } from '@yajai/domain';
+import { z } from 'zod';
 import type { Db } from '../client';
 import { escalationSettings, medications, patientMembers, patients, patientSchedules } from '../schema';
 
@@ -52,6 +53,23 @@ export async function insertPatient(db: Db, p: NewPatient): Promise<PatientRow> 
 /** Serialise changes to one patient's meds or members (FR-MED-3, FR-SET-1): row lock inside the caller's transaction. */
 export async function lockPatient(tx: Db, patientId: string): Promise<void> {
   await tx.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId)).for('update');
+}
+
+/** Patients in id order, a page at a time: the worker walks all of them each tick. */
+export async function patientPage(db: Db, afterId: string | null, limit: number): Promise<PatientRow[]> {
+  return db.select().from(patients).where(afterId ? gt(patients.id, afterId) : undefined).orderBy(asc(patients.id)).limit(limit);
+}
+
+/** node-postgres and PGlite both answer `{ rows }`; the driver type says unknown, so it is checked. */
+const LockResultSchema = z.object({ rows: z.array(z.object({ locked: z.boolean() })) });
+
+/**
+ * Take the worker's lock on one patient for the rest of the transaction, or return false when another worker
+ * holds it. Separate from the row lock, so the worker never waits on a person using the app.
+ */
+export async function tryLockPatientWork(tx: Db, patientId: string): Promise<boolean> {
+  const result = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext(${`worker:${patientId}`})) as locked`);
+  return LockResultSchema.parse(result).rows[0]?.locked === true;
 }
 
 export interface Membership {

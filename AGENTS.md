@@ -28,6 +28,8 @@ Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kep
 - `services/api/scripts` — `device-sim.ts` (speaks `/device/v1` like the firmware; tests drive it) and
   `provision-device.ts` (new devices: `secrets.h`, never committed, and 40×40 mm stickers). Protocol:
   [`docs/DEVICE-PROTOCOL.md`](docs/DEVICE-PROTOCOL.md).
+- `services/api/src/worker` — background worker started by `main.ts`: plans reminders (BRD 4.3, 4.6) and sends them
+  through `src/notify` (`LINE_MODE=log` keeps them in `/dev/outbox`). LINE webhook: `src/routes/lineWebhook.ts`.
 - Planned (BRD 7.2): `firmware/yajai-online`, `deploy/`.
 
 ## Conventions
@@ -73,7 +75,7 @@ Every line here becomes a pattern later agents copy. Build it right the first ti
 | Integration test | `services/api/test/rounds.test.ts` (PGlite with real migrations, `TestClock`, HTTP through `app.inject`) |
 | Query hook | `apps/web-app/src/api/hooks.ts` (one `ApiClient`, keys in `api/keys.ts`, idempotency key per press) |
 | Device endpoint | `services/api/src/routes/device.ts` + `src/services/deviceProtocol.ts` (`requireDevice` first, refusals audited not thrown, commands through `CommandQueue` and woken after commit). **Proposed in phase 3; the advisor approves before it is reused.** |
-| Worker, notifier | **None yet.** Phase 4 creates them; the advisor approves before the pattern is reused. |
+| Worker, notifier | `services/api/src/worker/escalation.ts` + `sender.ts` + `src/notify/notifier.ts` (planner writes rows under a per-patient advisory lock, rows unique per send, sender leases and retries; only the `Notifier` talks to LINE/push). **Proposed in phase 4; the advisor approves before it is reused.** |
 
 ### One way to do each job
 

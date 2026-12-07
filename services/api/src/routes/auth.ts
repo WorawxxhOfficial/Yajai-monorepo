@@ -10,7 +10,7 @@ export const authRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => 
   app.post('/auth/register', { schema: { body: RegisterBodySchema, response: { 201: MeSchema } } }, async (req, reply) => {
     const user = await register(deps, req.body);
     await startSession(deps, reply, user.id);
-    return reply.status(201).send(meDto(deps, user));
+    return reply.status(201).send(await meDto(deps, user));
   });
 
   app.post('/auth/login', { schema: { body: LoginBodySchema, response: { 200: MeSchema } } }, async (req, reply) => {

@@ -5,7 +5,7 @@ import {
   decideOutcome, decideSnooze, escalationSteps, fmtPercent, fmtTime, groupRoundSummary, isLowStock, isValidSchedule,
   medsForRound, missedStreak, needsGroupCloseMessage, nextSlot, notificationKey, pillsForRound, refillDueDate, refillPlan,
   remainingRounds, shouldNotifyGroupOnTaken, shouldRaiseUrgent, slotFor, slotInfo, slotCheck, slotLoad, slotLoads, slotOfRound,
-  slotStates, snoozedUntil, STEP_RECIPIENTS, trayTimeoutDue, underCap, urgentCandidate, urgentRenotifyDue, urgentToGroup,
+  slotStates, snoozedUntil, STEP_CHANNELS, STEP_RECIPIENTS, stepsToSend, takenNoteDue, trayTimeoutDue, underCap, urgentCandidate, urgentRenotifyDue, urgentToGroup,
   validateSchedule, viewRound, type RoundFacts, type SnoozeFact,
 } from './index';
 
@@ -145,6 +145,32 @@ describe('notifications (BRD 4.3)', () => {
     expect(shouldNotifyGroupOnTaken(on, 'confirmed')).toBe(true);
     expect(shouldNotifyGroupOnTaken(on, 'skipped')).toBe(false);
     expect(shouldNotifyGroupOnTaken(on, 'missed')).toBe(false);
+  });
+
+  it('sends each step on the channels in the table: device by push, repeat by LINE, caregivers by both', () => {
+    expect(STEP_CHANNELS.device).toEqual(['push']);
+    expect(STEP_CHANNELS.repeat).toEqual(['line']);
+    expect(STEP_CHANNELS.final).toEqual(['line', 'push']);
+    expect(STEP_CHANNELS.group).toEqual(['line']);
+  });
+
+  it('writes only the newest due step per recipient kind, once (rule 7, BRD Q23)', () => {
+    const due = (until: string) => escalationSteps(D, S, 'noon', E).filter((st) => st.kind !== 'close' && st.at <= t(until));
+    const kinds = (until: string, written: string[] = []) => stepsToSend(due(until), new Set(written)).map((st) => st.kind);
+    expect(kinds('12:00')).toEqual(['device']);
+    expect(kinds('12:10', ['device'])).toEqual(['repeat']);
+    expect(kinds('12:10', ['device', 'repeat'])).toEqual([]);
+    // server was down from 11:59 to 12:40: one message per recipient kind, not the whole ladder
+    expect(kinds('12:40')).toEqual(['repeat', 'caregiver', 'group']);
+    expect(kinds('13:00', ['device', 'repeat', 'caregiver', 'group'])).toEqual(['final']);
+    expect(kinds('13:00', ['device', 'repeat', 'caregiver', 'group', 'final'])).toEqual([]);
+  });
+
+  it('sends a taken note only within 30 minutes of the outcome (BRD Q24)', () => {
+    expect(takenNoteDue(t('12:05'), t('12:05'))).toBe(true);
+    expect(takenNoteDue(t('12:05'), t('12:35'))).toBe(true);
+    expect(takenNoteDue(t('12:05'), t('12:36'))).toBe(false);
+    expect(takenNoteDue(t('12:05'), t('12:04'))).toBe(false);
   });
 
   it('never puts drug names in group messages unless allowed, and never notes (rule 6)', () => {

@@ -5,7 +5,7 @@
 import type {
   ActivityItem, AppDeviceCommand, CreateInviteBody, DeviceClaimBody, Pairing, RefillSession, RefillStep, SlotsResponse, CreatePatientBody, DateKey, ErrorCode, HistoryResponse, LoginBody, Me, Medication,
   MedicationBody, MedicationSaveResponse, MembersResponse, Patient, RegisterBody, RoundDetailResponse, RoundKey, RoundView,
-  Settings, SettingsPatch, SkipReason, TodayResponse,
+  Settings, SettingsPatch, SkipReason, TodayResponse, LineStatus, LinkCodeResponse, PushSubscriptionBody,
 } from '@yajai/contract';
 
 /** Every change carries a key made once per press, so a retry of that press is recorded once (FR-D2-4). */
@@ -52,7 +52,18 @@ export interface ApiClient {
   /** the refill session in progress, or null (FR-REF-1) */
   refill: (patientId: string) => Promise<RefillSession | null>;
   refillStep: (patientId: string, step: RefillStep, idempotencyKey: Key) => Promise<RefillSession | null>;
+  /** what is linked to LINE, for settings (FR-LINE-7) */
+  lineStatus: (patientId: string) => Promise<LineStatus>;
+  /** a one-time code (FR-LINE-1): null target links the caller's own LINE; `patient`/`group` link for a patient */
+  lineLinkCode: (target: LineCodeTarget | null) => Promise<LinkCodeResponse>;
+  unlinkLineGroup: (patientId: string, idempotencyKey: Key) => Promise<void>;
+  /** the server's push key, or null when push is not set up there (FR-PUSH) */
+  vapidKey: () => Promise<string | null>;
+  savePushSubscription: (body: PushSubscriptionBody, idempotencyKey: Key) => Promise<void>;
+  deletePushSubscription: (endpoint: string, idempotencyKey: Key) => Promise<void>;
 }
+
+export interface LineCodeTarget { patientId: string; purpose: 'patient' | 'group' }
 
 /** An error answer from the API (or a network failure, code INTERNAL with status 0). */
 export class ApiError extends Error {

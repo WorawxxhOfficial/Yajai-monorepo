@@ -9,6 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
 export const API_PORT = 3000;
 export const APP_PORT = 5180;
 export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'postgres://yajai:yajai@localhost:5432/yajai_e2e';
+export const E2E_LINE_SECRET = 'e2e-line-secret';
 const testKey = (byte: number) => Buffer.alloc(32, byte).toString('base64');
 
 export default defineConfig({
@@ -37,6 +38,9 @@ export default defineConfig({
         // fixed keys for a throwaway test database; never used outside e2e
         SESSION_SECRET: testKey(7),
         DATA_ENCRYPTION_KEY: testKey(9),
+        // LINE stays in log mode (nothing leaves the machine); the secret lets tests sign webhook calls
+        LINE_CHANNEL_SECRET: E2E_LINE_SECRET,
+        LINE_BOT_BASIC_ID: '@yajai-e2e',
       },
     },
     { command: `pnpm exec vite --port ${APP_PORT} --strictPort`, url: `http://localhost:${APP_PORT}`, reuseExistingServer: false },

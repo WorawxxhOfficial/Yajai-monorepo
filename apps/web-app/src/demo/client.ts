@@ -3,7 +3,7 @@
  * the server, so screens cannot tell the difference. Only bundled in VITE_DEMO=1 builds.
  */
 import {
-  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, ERROR_INFO, HISTORY_CSV_HEADER, ROUND_OUTCOMES, type DateKey, type ErrorCode, type HistoryResponse, type Me,
+  DEFAULT_ESCALATION, DEFAULT_SCHEDULE, ERROR_INFO, HISTORY_CSV_HEADER, LINK_CODE_MINUTES, ROUND_OUTCOMES, type DateKey, type ErrorCode, type HistoryResponse, type Me,
   type Medication as MedicationDto, type MedicationBody, type Patient, type RoundKey, type RoundRecord as RoundRecordDto,
   type RoundState, type RoundView as RoundViewDto, type TodayResponse,
 } from '@yajai/contract';
@@ -22,6 +22,8 @@ import {
 import { ME, type AppData } from './seed';
 import type { Medication } from './types';
 
+/** a made-up LINE id: the demo talks to no LINE bot */
+const DEMO_BOT = '@yajai-demo';
 const DEMO_ME: Me = { id: ME, email: null, displayName: m.demo.me, lineLinked: true, isOperator: false };
 
 function patientDto(d: AppData, id: string): Patient {
@@ -284,4 +286,22 @@ export class DemoApiClient implements ApiClient {
     await pause();
     return device.refillStep(pid, step);
   };
+
+  lineStatus: ApiClient['lineStatus'] = async (pid) => {
+    const p = patientOf(demoData.get(), pid);
+    return { meLinked: true, patientLinked: false, groupLinked: Boolean(p.groupName), groupName: p.groupName ?? null, botBasicId: DEMO_BOT };
+  };
+  lineLinkCode: ApiClient['lineLinkCode'] = async (target) => {
+    const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+    const expiresAt = new Date(demoNow(demoData.get()).getTime() + LINK_CODE_MINUTES * 60_000).toISOString();
+    return { code, expiresAt, instruction: target?.purpose === 'group' ? `ผูก ${code}` : code, botBasicId: DEMO_BOT };
+  };
+  unlinkLineGroup: ApiClient['unlinkLineGroup'] = async (pid) => {
+    if (!patientOf(demoData.get(), pid).groupName) throw notFound();
+    demoData.set((d) => ({ ...d, patients: d.patients.map((p) => (p.id === pid ? { ...p, groupName: undefined } : p)) }));
+  };
+  /** push needs a real server: the demo has none, so the app does not offer it */
+  vapidKey: ApiClient['vapidKey'] = async () => null;
+  savePushSubscription: ApiClient['savePushSubscription'] = async () => undefined;
+  deletePushSubscription: ApiClient['deletePushSubscription'] = async () => undefined;
 }
