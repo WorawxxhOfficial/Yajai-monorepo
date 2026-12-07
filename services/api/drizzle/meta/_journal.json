@@ -43,6 +43,13 @@
       "when": 1796630612554,
       "tag": "0005_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796653989262,
+      "tag": "0006_devices",
+      "breakpoints": true
     }
   ]
 }

@@ -12,3 +12,7 @@ coverage/
 .no-bad-seed/
 test-results/
 playwright-report/
+
+# device credentials (scripts/provision-device); never commit
+secrets.h
+provisioned/

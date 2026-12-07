@@ -2,6 +2,7 @@
 import type { Clock } from './clock';
 import type { FieldCipher } from './crypto';
 import type { Database } from './db/client';
+import type { DeviceWake } from './deviceWake';
 import type { Env } from './env';
 
 export interface Deps {
@@ -9,4 +10,5 @@ export interface Deps {
   database: Database;
   clock: Clock;
   cipher: FieldCipher;
+  deviceWake: DeviceWake;
 }

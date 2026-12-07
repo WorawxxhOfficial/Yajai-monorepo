@@ -220,3 +220,97 @@ export const invites = pgTable('invites', {
   createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('invites_token_hash_unique').on(t.tokenHash), index('invites_patient_idx').on(t.patientId)]);
+
+/**
+ * Pill dispensers (BRD 5.8, 10). `id` is the printed device id (YJ-xxxx). Only hashes of the claim code and
+ * the device secret are stored. `config_version` goes up whenever the config the device should run changes.
+ */
+export const devices = pgTable('devices', {
+  id: text('id').primaryKey(),
+  claimCodeHash: text('claim_code_hash').notNull(),
+  secretHash: text('secret_hash').notNull(),
+  patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'set null' }),
+  fw: text('fw'),
+  lastSeenAt: instant('last_seen_at'),
+  slot: smallint('slot'),
+  trayHasPills: boolean('tray_has_pills').notNull().default(false),
+  rssi: smallint('rssi'),
+  configVersion: integer('config_version').notNull().default(1),
+  claimFailures: smallint('claim_failures').notNull().default(0),
+  claimWindowStart: instant('claim_window_start'),
+  claimLockedUntil: instant('claim_locked_until'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  uniqueIndex('devices_patient_unique').on(t.patientId),
+  check('devices_id_format', sql`${t.id} ~ '^YJ-[0-9A-Z]{4}$'`),
+  check('devices_slot_range', sql`${t.slot} between 0 and 28`),
+]);
+
+/** "Press the button on the device within 60 seconds" (FR-PAIR-2, FR-PAIR-3). */
+export const pairingRequests = pgTable('pairing_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  deviceId: text('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: instant('expires_at').notNull(),
+  confirmedAt: instant('confirmed_at'),
+  createdAt: createdAt(),
+}, (t) => [index('pairing_requests_device_idx').on(t.deviceId)]);
+
+export const deviceCommandType = pgEnum('device_command_type', [
+  'dispense', 'pair_confirm', 'refill_goto', 'refill_end', 'skip_slot', 'snooze_until', 'home', 'test_sound', 'reload_config',
+]);
+
+/** Commands waiting for the device's long-poll (BRD 10). Expired commands are never sent. */
+export const deviceCommands = pgTable('device_commands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  deviceId: text('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),
+  type: deviceCommandType('type').notNull(),
+  payload: jsonb('payload').notNull(),
+  expiresAt: instant('expires_at').notNull(),
+  deliveredAt: instant('delivered_at'),
+  ackedAt: instant('acked_at'),
+  result: text('result'),
+  error: text('error'),
+  createdAt: createdAt(),
+}, (t) => [index('device_commands_pending_idx').on(t.deviceId, t.ackedAt, t.expiresAt)]);
+
+/** Everything the device reported, once: (device, boot, seq) is unique so a resent batch is not processed twice. */
+export const deviceEvents = pgTable('device_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  deviceId: text('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),
+  bootId: text('boot_id').notNull(),
+  seq: integer('seq').notNull(),
+  type: text('type').notNull(),
+  payload: jsonb('payload').notNull(),
+  occurredAt: instant('occurred_at').notNull(),
+  receivedAt: instant('received_at').notNull(),
+}, (t) => [
+  uniqueIndex('device_events_dedupe').on(t.deviceId, t.bootId, t.seq),
+  index('device_events_received_idx').on(t.receivedAt),
+]);
+
+/**
+ * Refill cycles (BRD 4.8). A row is first the refill session in progress (`completed_at` and `cancelled_at`
+ * null), then the cycle once completed. The current cycle is the latest completed one. `slot_pills` is what
+ * was put in each slot, so later medication edits do not change what the device holds.
+ */
+export const refillCycles = pgTable('refill_cycles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  plan: smallint('plan').array().notNull(),
+  slotPills: smallint('slot_pills').array().notNull(),
+  /** index into `plan` of the slot being filled */
+  step: smallint('step').notNull().default(0),
+  /** the device reported it reached plan[step] */
+  readySlot: smallint('ready_slot'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  completedAt: instant('completed_at'),
+  cancelledAt: instant('cancelled_at'),
+}, (t) => [
+  index('refill_cycles_patient_idx').on(t.patientId, t.completedAt),
+  uniqueIndex('refill_cycles_one_open').on(t.patientId).where(sql`${t.completedAt} is null and ${t.cancelledAt} is null`),
+]);

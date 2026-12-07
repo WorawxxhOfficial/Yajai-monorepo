@@ -9,11 +9,10 @@ import type { Deps } from '../deps';
 import { requireAccess } from '../http/access';
 import { idempotent } from '../http/idempotency';
 import { requireUser } from '../http/session';
-import { createPatient, listPatients } from '../services/patients';
+import { createPatient, listPatients, patientView } from '../services/patients';
 import { confirmRound, skipRound, snoozeRound } from '../services/roundActions';
 import { roundDetail, today } from '../services/rounds';
 import { ackUrgent } from '../services/urgent';
-import { patientDto } from '../services/views';
 
 export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => {
   app.get('/patients', { schema: { response: { 200: PatientListSchema } } }, async (req) => {
@@ -38,7 +37,7 @@ export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) 
     const user = await requireUser(deps, req);
     const access = await requireAccess(deps.database.db, user.id, req.params.id, 'view');
     return {
-      patient: patientDto(access.patient, access.membership, deps.cipher),
+      patient: await patientView(deps, access),
       round: await roundDetail(deps, access, req.params.date, req.params.round),
     };
   });
@@ -50,7 +49,7 @@ export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) 
     const { id, date, round } = req.params;
     return idempotent(deps, req, user.id, 200, async (tx) => {
       const access = await requireAccess(tx, user.id, id, 'confirm');
-      return { round: await confirmRound(deps, tx, { access, userId: user.id, date, round }) };
+      return { round: await confirmRound(deps, tx, { access, actor: { type: 'user', id: user.id }, date, round }) };
     });
   });
 
@@ -59,7 +58,7 @@ export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) 
     const { id, date, round } = req.params;
     return idempotent(deps, req, user.id, 200, async (tx) => {
       const access = await requireAccess(tx, user.id, id, 'skip');
-      return { round: await skipRound(deps, tx, { access, userId: user.id, date, round }, req.body.reason) };
+      return { round: await skipRound(deps, tx, { access, actor: { type: 'user', id: user.id }, date, round }, req.body.reason) };
     });
   });
 
@@ -68,7 +67,7 @@ export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) 
     const { id, date, round } = req.params;
     return idempotent(deps, req, user.id, 200, async (tx) => {
       const access = await requireAccess(tx, user.id, id, ['snooze_caregiver', 'snooze_patient']);
-      return { round: await snoozeRound(deps, tx, { access, userId: user.id, date, round }) };
+      return { round: await snoozeRound(deps, tx, { access, actor: { type: 'user', id: user.id }, date, round }) };
     });
   });
 

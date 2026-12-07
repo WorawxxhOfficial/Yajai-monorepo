@@ -2,6 +2,7 @@
 import type { Action, Settings, SettingsPatch } from '@yajai/contract';
 import { required, validateScheduleChange } from '@yajai/domain';
 import type { Db } from '../db/client';
+import { bumpDeviceConfig } from '../db/repositories/devices';
 import { appendAudit } from '../db/repositories/audit';
 import {
   getEscalationSettings, saveSchedule, scheduleOf, scheduleVersions, updateEscalationSettings, type PatientForUser,
@@ -27,6 +28,8 @@ export async function patchSettings(deps: Deps, tx: Db, userId: string, patientI
     await saveSchedule(tx, patientId, patch.schedule, now, userId);
   }
   if (patch.escalation) await updateEscalationSettings(tx, patientId, patch.escalation, now);
+  // the device runs round times and night hours offline: its next status sees a new config version (BRD 10)
+  await bumpDeviceConfig(tx, patientId);
   await appendAudit(tx, {
     actorType: 'user', actorId: userId, action: 'settings.update', targetType: 'patient', targetId: patientId, at: now,
     details: { schedule: patch.schedule ?? null, escalation: patch.escalation ?? null },

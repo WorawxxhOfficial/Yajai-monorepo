@@ -10,6 +10,7 @@ export * from './claims';
 export * from './urgent';
 export * from './tray';
 export * from './slots';
+export * from './device';
 export * from './stats';
 export * from './schedule';
 export * from './permissions';

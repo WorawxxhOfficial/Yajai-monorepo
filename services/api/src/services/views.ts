@@ -1,17 +1,26 @@
 /** Database rows + domain views → contract DTOs. The only place response shapes are assembled. */
 import type {
-  Actor, Patient, RoundRecord, RoundView as RoundViewDto,
+  Actor, DeviceSummary, Patient, RoundRecord, RoundView as RoundViewDto,
 } from '@yajai/contract';
 import {
-  claimStatus, stepFired, type EscalationStep, type RoundFacts, type RoundView,
+  claimStatus, deviceOnline, stepFired, type EscalationStep, type RoundFacts, type RoundView,
 } from '@yajai/domain';
 import type { FieldCipher } from '../crypto';
+import type { DeviceRow } from '../db/repositories/devices';
 import type { Membership, PatientRow } from '../db/repositories/patients';
 import { scheduleOf } from '../db/repositories/patients';
 import type { RoundRecordRow } from '../db/repositories/rounds';
 import type { StoredSnooze } from '../db/schema';
 
-export function patientDto(p: PatientRow, m: Membership, cipher: FieldCipher): Patient {
+/** What the app shows about a device; online means a status within the last 3 minutes (BRD 10). */
+export function deviceSummary(d: DeviceRow, now: Date): DeviceSummary {
+  return {
+    id: d.id, online: deviceOnline(d.lastSeenAt, now), lastSeenAt: d.lastSeenAt?.toISOString() ?? null, fw: d.fw,
+    slot: d.slot, trayHasPills: d.trayHasPills,
+  };
+}
+
+export function patientDto(p: PatientRow, m: Membership, cipher: FieldCipher, device: DeviceSummary | null): Patient {
   const isCaregiver = m.roles.includes('caregiver');
   return {
     id: p.id,
@@ -23,7 +32,7 @@ export function patientDto(p: PatientRow, m: Membership, cipher: FieldCipher): P
     myRole: m.role,
     // health notes never leave the caregivers (FR-ONB-2, BRD 4.3 rule 6)
     healthNote: isCaregiver && p.healthNoteEnc ? cipher.decrypt(p.healthNoteEnc) : null,
-    device: null,
+    device,
     lineGroupName: null,
     createdAt: p.createdAt.toISOString(),
   };

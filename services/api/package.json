@@ -9,7 +9,9 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "device-sim": "tsx scripts/device-sim.ts",
+    "provision-device": "tsx scripts/provision-device.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
@@ -28,8 +30,11 @@
     "@electric-sql/pglite": "0.6.1",
     "@types/node": "22.20.7",
     "@types/pg": "8.23.1",
+    "@types/qrcode": "1.5.6",
     "@vitest/coverage-v8": "3.2.7",
     "drizzle-kit": "0.31.11",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
     "typescript": "5.9.3",
     "vitest": "3.2.7"
   }
