@@ -8,13 +8,27 @@ import type { Deps } from './deps';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { historyRoutes } from './routes/history';
+import { memberRoutes } from './routes/members';
+import { medicationRoutes } from './routes/medications';
 import { patientRoutes } from './routes/patients';
+import { settingsRoutes } from './routes/settings';
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+/** Bearer tokens that travel in a path (invite links) are cut out before the URL is logged (NFR-7). */
+export const redactUrl = (url: string) => url.replace(/\/invites\/[^/?#]+/g, '/invites/[redacted]');
+
+interface LoggedRequest { method: string; url: string; hostname?: string; ip?: string; socket?: { remotePort?: number } }
 
 /** pino options: JSON logs with request id (NFR-10); secrets and passwords are redacted (NFR-7). */
 export const loggerOptions = (level: string) => ({
   level,
+  serializers: {
+    req: (req: LoggedRequest) => ({
+      method: req.method, url: redactUrl(req.url), host: req.hostname, remoteAddress: req.ip, remotePort: req.socket?.remotePort,
+    }),
+  },
   redact: {
     paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]', '*.password', '*.healthNote'],
     censor: '[redacted]',
@@ -42,5 +56,9 @@ export async function buildApp(deps: Deps): Promise<FastifyInstance> {
   await app.register(healthRoutes(deps));
   await app.register(authRoutes(deps), { prefix: API_PREFIX });
   await app.register(patientRoutes(deps), { prefix: API_PREFIX });
+  await app.register(medicationRoutes(deps), { prefix: API_PREFIX });
+  await app.register(settingsRoutes(deps), { prefix: API_PREFIX });
+  await app.register(historyRoutes(deps), { prefix: API_PREFIX });
+  await app.register(memberRoutes(deps), { prefix: API_PREFIX });
   return app;
 }

@@ -123,6 +123,7 @@ export const roundRecords = pgTable('round_records', {
   updatedAt: updatedAt(),
 }, (t) => [
   primaryKey({ columns: [t.patientId, t.date, t.round] }),
+  index('round_records_patient_outcome_at_idx').on(t.patientId, t.outcomeAt),
   check('round_records_skip_reason', sql`(${t.outcome} = 'skipped') = (${t.skipReason} is not null)`),
   check('round_records_outcome_at', sql`(${t.outcome} is null) = (${t.outcomeAt} is null)`),
 ]);
@@ -175,3 +176,47 @@ export const idempotencyKeys = pgTable('idempotency_keys', {
   response: jsonb('response'),
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.userId, t.key] }), index('idempotency_keys_created_idx').on(t.createdAt)]);
+
+/** Urgent alerts (BRD 4.6). The worker raises them (phase 4); an ack is remembered by the streak's newest missed round. */
+export const urgentAlerts = pgTable('urgent_alerts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  /** "YYYY-MM-DD_round" of the newest missed round */
+  lastMissedRound: text('last_missed_round').notNull(),
+  raisedAt: instant('raised_at').notNull(),
+  renotifyCount: smallint('renotify_count').notNull().default(0),
+  ackedBy: uuid('acked_by').references(() => users.id, { onDelete: 'set null' }),
+  ackedAt: instant('acked_at'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex('urgent_alerts_patient_round_unique').on(t.patientId, t.lastMissedRound)]);
+
+/**
+ * Every saved schedule of a patient (FR-SET-2). A change applies from the next round that has not started,
+ * so past rounds need the times they had; `patients.schedule_*` mirrors the newest version.
+ */
+export const patientSchedules = pgTable('patient_schedules', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  effectiveAt: instant('effective_at').notNull(),
+  morning: time('morning').notNull(),
+  noon: time('noon').notNull(),
+  evening: time('evening').notNull(),
+  bedtime: time('bedtime').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, (t) => [index('patient_schedules_patient_idx').on(t.patientId, t.effectiveAt)]);
+
+/** One-time invite links for new caregivers, valid 7 days (FR-SET-1). Only the token's hash is stored. */
+export const invites = pgTable('invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  role: memberRole('role').notNull(),
+  relation: text('relation'),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+  usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('invites_token_hash_unique').on(t.tokenHash), index('invites_patient_idx').on(t.patientId)]);

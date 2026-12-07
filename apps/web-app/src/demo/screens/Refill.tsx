@@ -27,7 +27,7 @@ export function Refill({ patientId }: { patientId?: string }) {
           <p className="muted small">{t.summary(plan.length, m.labels.weekdayLong[weekday(startDate)])}</p>
         </section>
         <button type="button" className="btn primary block" disabled={plan.length === 0} onClick={() => setStep(0)}>{t.start}</button>
-        {plan.length === 0 && <p className="muted center small">{t.noMeds} <button type="button" className="link" onClick={() => go('/meds/new')}>{t.addMed}</button></p>}
+        {plan.length === 0 && <p className="muted center small">{t.noMeds} <button type="button" className="link" onClick={() => go(`/meds/${pid}/new`)}>{t.addMed}</button></p>}
       </div>
     );
   }
@@ -62,7 +62,7 @@ export function Refill({ patientId }: { patientId?: string }) {
         if (last) {
           demoActions.finishRefill(pid);
           toast(t.done(plan.length));
-          go('/meds');
+          go(`/meds/${pid}`);
         } else setStep(step + 1);
       }}>
         {last ? t.finish : t.next}

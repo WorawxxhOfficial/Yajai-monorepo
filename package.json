@@ -13,7 +13,8 @@
     "dev:app": "pnpm --filter @yajai/web-app dev",
     "test": "pnpm -r test",
     "lint": "eslint . --max-warnings=0",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "e2e": "pnpm --filter @yajai/web-app e2e"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

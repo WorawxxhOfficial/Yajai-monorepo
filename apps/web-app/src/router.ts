@@ -6,14 +6,20 @@ export type Route =
   | { name: 'overview' }
   | { name: 'round'; patientId: string; date: string; round: RoundKey }
   | { name: 'urgent'; patientId: string }
-  | { name: 'meds' }
-  | { name: 'med-edit'; id?: string }
+  | { name: 'meds'; patientId?: string }
+  | { name: 'med-edit'; patientId: string; id?: string }
   | { name: 'refill'; patientId?: string }
-  | { name: 'history' }
-  | { name: 'settings' };
+  | { name: 'history'; patientId?: string }
+  | { name: 'settings'; patientId?: string }
+  | { name: 'invite'; token: string };
+
+/** Tabs that show one patient at a time; without a patient id they open the first patient. */
+export type PatientTab = 'meds' | 'history' | 'settings';
 
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const isRoundKey = (v: string): v is RoundKey => (ROUND_KEYS as readonly string[]).includes(v);
+
+const withPatient = (name: PatientTab, patientId: string | undefined): Route => (patientId ? { name, patientId } : { name });
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -25,12 +31,13 @@ export function parse(hash: string): Route {
       return { name: 'overview' };
     case 'urgent': return { name: 'urgent', patientId: parts[1] ?? '' };
     case 'meds':
-      if (parts[1] === 'new') return { name: 'med-edit' };
-      if (parts[1] === 'edit' && parts[2]) return { name: 'med-edit', id: parts[2] };
-      return { name: 'meds' };
+      if (parts[1] && parts[2] === 'new') return { name: 'med-edit', patientId: parts[1] };
+      if (parts[1] && parts[2] === 'edit' && parts[3]) return { name: 'med-edit', patientId: parts[1], id: parts[3] };
+      return withPatient('meds', parts[1]);
     case 'refill': return parts[1] ? { name: 'refill', patientId: parts[1] } : { name: 'refill' };
-    case 'history': return { name: 'history' };
-    case 'settings': return { name: 'settings' };
+    case 'history': return withPatient('history', parts[1]);
+    case 'settings': return withPatient('settings', parts[1]);
+    case 'invite': return parts[1] ? { name: 'invite', token: parts[1] } : { name: 'overview' };
     default: return { name: 'overview' };
   }
 }

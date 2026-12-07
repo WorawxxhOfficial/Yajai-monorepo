@@ -1,9 +1,10 @@
 /** D2 round detail: the real alert timeline and the caregiver's actions for one round (FR-D2). */
 import { useState } from 'react';
-import { RoundClosedDetailsSchema, type DateKey, type Patient, type RoundKey, type RoundView } from '@yajai/contract';
+import { RoundClosedDetailsSchema, SkipReasonSchema, type DateKey, type Patient, type RoundKey, type RoundView, type SkipReason } from '@yajai/contract';
 import { can, dateKey, fmtTime, weekday } from '@yajai/domain';
 import { ApiError } from '../api/client';
-import { useConfirm, useMe, useRound } from '../api/hooks';
+import { useMe, useRound, useRoundAction, type RoundAction } from '../api/hooks';
+import { usePressKeys } from '../api/pressKey';
 import { m } from '../messages';
 import { back } from '../router';
 import { Icon } from '../ui/Icon';
@@ -75,33 +76,60 @@ function Result({ r }: { r: RoundView }) {
   );
 }
 
-function Actions({ p, r, date, round }: { p: Patient; r: RoundView; date: DateKey; round: RoundKey }) {
-  const confirm = useConfirm(p.id, date, round);
-  const me = useMe();
-  // a fresh key per screen visit: a double tap or a network retry reuses it, so the API records one action
-  const [key] = useState(() => crypto.randomUUID());
-  const backfill = r.state === 'missed';
-  const allowed = can(p.myRole, backfill ? 'backfill' : 'confirm');
-  if (!allowed || (r.state !== 'alerting' && !backfill)) return null;
+function SkipChoice({ busy, onSkip }: { busy: boolean; onSkip: (reason: SkipReason) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="btn outline" disabled={busy} onClick={() => setOpen(true)}>{t.skip}</button>;
+  return (
+    <section className="card">
+      <p className="strong">{t.skipTitle}</p>
+      <div className="chiprow">
+        {SkipReasonSchema.options.map((r) => (
+          <button key={r} type="button" className="chip" disabled={busy} onClick={() => onSkip(r)}>{m.labels.skipReason[r]}</button>
+        ))}
+      </div>
+      <p className="muted small">{t.skipNote}</p>
+    </section>
+  );
+}
 
-  const press = () => confirm.mutate(key, {
-    onSuccess: () => { toast(backfill ? t.backfillDone : t.confirmDone(round)); back('/'); },
-  });
-  const conflict = conflictText(confirm.error);
+function Actions({ p, r, date, round }: { p: Patient; r: RoundView; date: DateKey; round: RoundKey }) {
+  const action = useRoundAction(p.id, date, round);
+  const me = useMe();
+  const keyFor = usePressKeys();
+  const backfill = r.state === 'missed';
+  if (r.state !== 'alerting' && !backfill) return null;
+  if (!can(p.myRole, backfill ? 'backfill' : 'confirm')) return null;
+
+  // a snooze changes nothing visible in the key, so the count of earlier snoozes keeps a second snooze distinct
+  const press = (a: RoundAction, done: string, leave: boolean) => action.mutate(
+    { action: a, key: keyFor({ ...a, snoozes: r.record?.snoozes.length ?? 0 }) },
+    { onSuccess: () => { toast(done); if (leave) back('/'); } },
+  );
+  const busy = action.isPending;
+  const canSnooze = can(p.myRole, 'snooze_caregiver') || can(p.myRole, 'snooze_patient');
+  const conflict = conflictText(action.error);
 
   return (
     <>
       {backfill ? (
-        <button type="button" className="btn outline block" disabled={confirm.isPending} onClick={press}>
-          {confirm.isPending ? t.sending : t.backfill}
+        <button type="button" className="btn outline block" disabled={busy} onClick={() => press({ kind: 'confirm' }, t.backfillDone, true)}>
+          {busy ? t.sending : t.backfill}
         </button>
       ) : (
-        <button type="button" className="bigaction" disabled={confirm.isPending} onClick={press}>
-          <strong>{confirm.isPending ? t.sending : t.confirm}</strong>
-          {me.data && <span>{t.confirmSub(me.data.displayName)}</span>}
-        </button>
+        <>
+          <button type="button" className="bigaction" disabled={busy} onClick={() => press({ kind: 'confirm' }, t.confirmDone(round), true)}>
+            <strong>{busy ? t.sending : t.confirm}</strong>
+            {me.data && <span>{t.confirmSub(me.data.displayName)}</span>}
+          </button>
+          <div className="grid2">
+            {canSnooze && <button type="button" className="btn outline" disabled={busy} onClick={() => press({ kind: 'snooze' }, t.snoozeDone, false)}>{t.snooze}</button>}
+            {can(p.myRole, 'skip') && (
+              <SkipChoice busy={busy} onSkip={(reason) => press({ kind: 'skip', reason }, t.skipDone(round, m.labels.skipReason[reason]), true)} />
+            )}
+          </div>
+        </>
       )}
-      {confirm.error && <p className="danger small center" role="alert">{conflict ?? confirm.error.message}</p>}
+      {action.error && <p className="danger small center" role="alert">{conflict ?? action.error.message}</p>}
     </>
   );
 }

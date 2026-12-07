@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { DateKey, RoundKey } from '@yajai/contract';
 import { required } from '@yajai/domain';
 import type { Db } from '../client';
-import { roundRecords } from '../schema';
+import { roundRecords, type StoredSnooze } from '../schema';
 
 export type RoundRecordRow = typeof roundRecords.$inferSelect;
 
@@ -34,4 +34,13 @@ export async function setRoundOutcome(tx: Db, patientId: string, date: DateKey, 
     .where(and(eq(roundRecords.patientId, patientId), eq(roundRecords.date, date), eq(roundRecords.round, round)))
     .returning();
   return required(row, 'updated round record');
+}
+
+/** Append one snooze to a locked round record (BRD 4.4). */
+export async function appendSnooze(tx: Db, patientId: string, date: DateKey, round: RoundKey, snooze: StoredSnooze): Promise<RoundRecordRow> {
+  const [row] = await tx.update(roundRecords)
+    .set({ snoozes: sql`${roundRecords.snoozes} || ${JSON.stringify([snooze])}::jsonb`, updatedAt: sql`now()` })
+    .where(and(eq(roundRecords.patientId, patientId), eq(roundRecords.date, date), eq(roundRecords.round, round)))
+    .returning();
+  return required(row, 'snoozed round record');
 }

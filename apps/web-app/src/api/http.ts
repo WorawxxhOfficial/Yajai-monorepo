@@ -1,7 +1,9 @@
 /** `ApiClient` over HTTP: same origin (BRD 7.1 D6), cookie session, every answer parsed with the contract. */
 import {
-  API_PREFIX, ApiErrorBodySchema, IDEMPOTENCY_HEADER, MeSchema, OkSchema, PatientListSchema, PatientSchema,
-  RoundActionResponseSchema, RoundDetailResponseSchema, TodayResponseSchema,
+  AcceptInviteResponseSchema, ActivityPageSchema, API_PREFIX, ApiErrorBodySchema, HistoryResponseSchema, IDEMPOTENCY_HEADER,
+  InviteSchema, MedicationListSchema, MedicationSaveResponseSchema, MembersResponseSchema, MeSchema, OkSchema,
+  PatientListSchema, PatientSchema, RoundActionResponseSchema, RoundDetailResponseSchema, SettingsSchema, TodayResponseSchema,
+  type DateKey, type RoundKey,
 } from '@yajai/contract';
 import type { z } from 'zod';
 import { m } from '../messages';
@@ -10,35 +12,44 @@ import { ApiError, type ApiClient } from './client';
 type Fetch = typeof fetch;
 
 interface Request<S extends z.ZodType> {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   schema: S;
   body?: unknown;
   headers?: Record<string, string>;
 }
 
+const enc = encodeURIComponent;
+const idem = (key: string) => ({ [IDEMPOTENCY_HEADER]: key });
+const roundPath = (id: string, date: DateKey, round: RoundKey) => `/patients/${enc(id)}/rounds/${date}/${round}`;
+const range = (from: DateKey, to: DateKey) => `from=${from}&to=${to}`;
+
 export class HttpApiClient implements ApiClient {
   constructor(private readonly base = API_PREFIX, private readonly fetchFn: Fetch = (...a) => fetch(...a)) {}
 
-  private async send<S extends z.ZodType>(r: Request<S>): Promise<z.infer<S>> {
+  /** The raw answer; an error answer becomes an `ApiError`. */
+  private async raw(r: Omit<Request<z.ZodType>, 'schema'>, accept = 'application/json'): Promise<Response> {
     let res: Response;
     try {
       res = await this.fetchFn(`${this.base}${r.path}`, {
         method: r.method,
         credentials: 'same-origin',
-        headers: { accept: 'application/json', ...(r.body === undefined ? {} : { 'content-type': 'application/json' }), ...r.headers },
+        headers: { accept, ...(r.body === undefined ? {} : { 'content-type': 'application/json' }), ...r.headers },
         body: r.body === undefined ? undefined : JSON.stringify(r.body),
       });
     } catch (err) {
       throw new ApiError('INTERNAL', m.common.network, 0, { cause: String(err) });
     }
-    // a body that is not JSON (e.g. a proxy error page) is handled below as an unexpected answer
+    if (res.ok) return res;
+    // a body that is not JSON (e.g. a proxy error page) is an unexpected answer
+    const parsed = ApiErrorBodySchema.safeParse(await res.json().catch(() => null));
+    if (parsed.success) throw new ApiError(parsed.data.error.code, parsed.data.error.message, res.status, parsed.data.error.details);
+    throw new ApiError('INTERNAL', m.common.unexpected, res.status);
+  }
+
+  private async send<S extends z.ZodType>(r: Request<S>): Promise<z.infer<S>> {
+    const res = await this.raw(r);
     const json: unknown = await res.json().catch(() => null);
-    if (!res.ok) {
-      const parsed = ApiErrorBodySchema.safeParse(json);
-      if (parsed.success) throw new ApiError(parsed.data.error.code, parsed.data.error.message, res.status, parsed.data.error.details);
-      throw new ApiError('INTERNAL', m.common.unexpected, res.status);
-    }
     const parsed = r.schema.safeParse(json);
     if (!parsed.success) throw new ApiError('INTERNAL', m.common.unexpected, res.status, { issues: parsed.error.issues });
     return parsed.data;
@@ -50,11 +61,46 @@ export class HttpApiClient implements ApiClient {
   logout = async () => { await this.send({ method: 'POST', path: '/auth/logout', schema: OkSchema }); };
   listPatients = async () => (await this.send({ method: 'GET', path: '/patients', schema: PatientListSchema })).items;
   createPatient: ApiClient['createPatient'] = (body) => this.send({ method: 'POST', path: '/patients', schema: PatientSchema, body });
-  today: ApiClient['today'] = (id) => this.send({ method: 'GET', path: `/patients/${encodeURIComponent(id)}/today`, schema: TodayResponseSchema });
+  today: ApiClient['today'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/today`, schema: TodayResponseSchema });
   round: ApiClient['round'] = (id, date, round) =>
-    this.send({ method: 'GET', path: `/patients/${encodeURIComponent(id)}/rounds/${date}/${round}`, schema: RoundDetailResponseSchema });
+    this.send({ method: 'GET', path: roundPath(id, date, round), schema: RoundDetailResponseSchema });
   confirm: ApiClient['confirm'] = async (id, date, round, key) => (await this.send({
-    method: 'POST', path: `/patients/${encodeURIComponent(id)}/rounds/${date}/${round}/confirm`,
-    schema: RoundActionResponseSchema, body: {}, headers: { [IDEMPOTENCY_HEADER]: key },
+    method: 'POST', path: `${roundPath(id, date, round)}/confirm`, schema: RoundActionResponseSchema, body: {}, headers: idem(key),
   })).round;
+  skip: ApiClient['skip'] = async (id, date, round, reason, key) => (await this.send({
+    method: 'POST', path: `${roundPath(id, date, round)}/skip`, schema: RoundActionResponseSchema, body: { reason }, headers: idem(key),
+  })).round;
+  snooze: ApiClient['snooze'] = async (id, date, round, key) => (await this.send({
+    method: 'POST', path: `${roundPath(id, date, round)}/snooze`, schema: RoundActionResponseSchema, body: {}, headers: idem(key),
+  })).round;
+  ackUrgent: ApiClient['ackUrgent'] = async (id, lastMissedRound, key) => {
+    await this.send({ method: 'POST', path: `/patients/${enc(id)}/urgent/ack`, schema: OkSchema, body: { lastMissedRound }, headers: idem(key) });
+  };
+  medications: ApiClient['medications'] = async (id) =>
+    (await this.send({ method: 'GET', path: `/patients/${enc(id)}/medications`, schema: MedicationListSchema })).items;
+  addMedication: ApiClient['addMedication'] = (id, body, key) =>
+    this.send({ method: 'POST', path: `/patients/${enc(id)}/medications`, schema: MedicationSaveResponseSchema, body, headers: idem(key) });
+  updateMedication: ApiClient['updateMedication'] = (id, body, key) =>
+    this.send({ method: 'PATCH', path: `/medications/${enc(id)}`, schema: MedicationSaveResponseSchema, body, headers: idem(key) });
+  deleteMedication: ApiClient['deleteMedication'] = async (id, key) => {
+    await this.send({ method: 'DELETE', path: `/medications/${enc(id)}`, schema: OkSchema, headers: idem(key) });
+  };
+  settings: ApiClient['settings'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/settings`, schema: SettingsSchema });
+  patchSettings: ApiClient['patchSettings'] = (id, body, key) =>
+    this.send({ method: 'PATCH', path: `/patients/${enc(id)}/settings`, schema: SettingsSchema, body, headers: idem(key) });
+  history: ApiClient['history'] = (id, from, to) =>
+    this.send({ method: 'GET', path: `/patients/${enc(id)}/history?${range(from, to)}`, schema: HistoryResponseSchema });
+  historyCsv: ApiClient['historyCsv'] = async (id, from, to) =>
+    (await this.raw({ method: 'GET', path: `/patients/${enc(id)}/history.csv?${range(from, to)}` }, 'text/csv')).blob();
+  activity: ApiClient['activity'] = (id, cursor) => this.send({
+    method: 'GET', path: `/patients/${enc(id)}/activity${cursor ? `?cursor=${enc(cursor)}` : ''}`, schema: ActivityPageSchema,
+  });
+  members: ApiClient['members'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/members`, schema: MembersResponseSchema });
+  createInvite: ApiClient['createInvite'] = (id, body) =>
+    this.send({ method: 'POST', path: `/patients/${enc(id)}/invites`, schema: InviteSchema, body });
+  acceptInvite: ApiClient['acceptInvite'] = (token, key) =>
+    this.send({ method: 'POST', path: `/invites/${enc(token)}/accept`, schema: AcceptInviteResponseSchema, body: {}, headers: idem(key) });
+  removeMember: ApiClient['removeMember'] = async (id, userId, key) => {
+    await this.send({ method: 'DELETE', path: `/patients/${enc(id)}/members/${enc(userId)}`, schema: OkSchema, headers: idem(key) });
+  };
 }

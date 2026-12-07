@@ -83,7 +83,7 @@ export async function addMedication(
   await db.insert(schema.medications).values({ patientId, name: 'ยาทดสอบ', perDose, rounds, food: 'after', createdAt, updatedAt: createdAt });
 }
 
-/** Test fixture: add a user to a patient with a role (invites arrive in phase 2). */
+/** Test fixture: add a user to a patient with a role without going through an invite link. */
 export async function addMember(db: Db, patientId: string, userId: string, role: 'patient' | 'caregiver') {
   await db.insert(schema.patientMembers).values({ patientId, userId, role });
 }

@@ -10,3 +10,5 @@ coverage/
 
 # review gate output
 .no-bad-seed/
+test-results/
+playwright-report/

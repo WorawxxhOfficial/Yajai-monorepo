@@ -1,19 +1,19 @@
 /**
- * Demo store for the screens that still run on demo data until phase 2 moves them onto the API
- * (Meds, MedEdit, Refill, History, Settings, Urgent). Only bundled in VITE_DEMO=1 builds.
+ * Demo store: the actions the demo `ApiClient` applies, and the read side for the refill wizard that
+ * stays on demo data until phase 3. Only bundled in VITE_DEMO=1 builds.
  */
 import { useSyncExternalStore } from 'react';
-import { type DateKey, type EscalationSettings, type RoundKey, type SkipReason } from '@yajai/contract';
+import { type DateKey, type EscalationSettings, type RoundKey, type Schedule, type SkipReason } from '@yajai/contract';
 import { dateKey } from '@yajai/domain';
 import { demoData } from './data';
 import {
-  dayRounds, demoActivity, demoNow, demoRefill, demoRound, demoUrgent, findPatient, medsOf, memberName, patientOf,
-  recordOf, roundsWithMeds, type ActivityItem, type DayRound, type DemoUrgent,
+  dayRounds, demoNow, demoRefill, demoRound, demoUrgent, findPatient, medsOf, memberName, patientOf,
+  recordOf, roundsWithMeds, type DayRound, type DemoUrgent,
 } from './model';
 import { ME, makeSeed, type AppData } from './seed';
 import type { Medication, Patient, RefillState, RoundRecord } from './types';
 
-export type { DayRound, ActivityItem };
+export type { DayRound };
 
 function upsert(rec: RoundRecord) {
   demoData.set((d) => {
@@ -43,10 +43,13 @@ export const demoActions = {
   })),
   deleteMed: (id: string) => demoData.set((d) => ({ ...d, meds: d.meds.filter((x) => x.id !== id) })),
   finishRefill: (pid: string) => demoData.set((d) => ({ ...d, refill: { ...d.refill, [pid]: { startDate: d.seedDate, nextSlot: 1 } } })),
-  setGroupDelay: (pid: string, min: EscalationSettings['group']) =>
-    demoData.set((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], group: min } } })),
-  setHideDrugNames: (pid: string, on: boolean) =>
-    demoData.set((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], hideDrugNames: on } } })),
+  patchEscalation: (pid: string, patch: Partial<EscalationSettings>) =>
+    demoData.set((d) => ({ ...d, settings: { ...d.settings, [pid]: { ...d.settings[pid], ...patch } } })),
+  setSchedule: (pid: string, schedule: Schedule) =>
+    demoData.set((d) => ({ ...d, patients: d.patients.map((p) => (p.id === pid ? { ...p, schedule } : p)) })),
+  removeMember: (pid: string, memberId: string) => demoData.set((d) => ({
+    ...d, patients: d.patients.map((p) => (p.id === pid ? { ...p, members: p.members.filter((x) => x.id !== memberId) } : p)),
+  })),
   reset: () => demoData.set(() => makeSeed(dateKey(new Date()))),
 };
 
@@ -64,7 +67,6 @@ export interface Store {
   round: (patientId: string, date: DateKey, round: RoundKey) => DayRound;
   urgent: (patientId: string) => DemoUrgent | null;
   refill: (patientId: string) => RefillState;
-  activity: (patientId: string) => ActivityItem[];
 }
 
 export function useStore(): Store & typeof demoActions {
@@ -80,7 +82,6 @@ export function useStore(): Store & typeof demoActions {
     round: (pid, date, r) => demoRound(d, pid, date, r),
     urgent: (pid) => demoUrgent(d, pid),
     refill: (pid) => demoRefill(d, pid),
-    activity: (pid) => demoActivity(d, pid),
     ...demoActions,
   };
 }

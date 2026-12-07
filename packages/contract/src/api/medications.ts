@@ -39,6 +39,10 @@ export const MedicationSaveResponseSchema = z.object({
   /** rounds whose slot holds more than 6 pills (warning only) */
   crowdedRounds: z.array(RoundKeySchema),
 });
+export type MedicationSaveResponse = z.infer<typeof MedicationSaveResponseSchema>;
+
+/** `details` of SLOT_OVERFILLED: the rounds whose slot would hold more than 8 pills. */
+export const SlotOverfilledDetailsSchema = z.object({ rounds: z.array(RoundKeySchema) });
 
 export const SlotStateSchema = z.enum(['filled', 'dispensed', 'next', 'empty']);
 export type SlotStateName = z.infer<typeof SlotStateSchema>;

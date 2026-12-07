@@ -6,4 +6,12 @@ export const keys = {
   patients: ['patients'] as const,
   today: (id: string) => ['today', id] as const,
   round: (id: string, date: DateKey, round: RoundKey) => ['round', id, date, round] as const,
+  medications: (id: string) => ['medications', id] as const,
+  settings: (id: string) => ['settings', id] as const,
+  history: (id: string, from: DateKey, to: DateKey) => ['history', id, from, to] as const,
+  activity: (id: string) => ['activity', id] as const,
+  members: (id: string) => ['members', id] as const,
 };
+
+/** Everything about one patient that a change can touch (rounds, meds, history, settings, members). */
+export const patientScoped = (id: string) => (q: { queryKey: readonly unknown[] }) => q.queryKey[1] === id;

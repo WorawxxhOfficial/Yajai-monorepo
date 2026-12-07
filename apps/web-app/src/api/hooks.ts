@@ -1,12 +1,15 @@
 /** TanStack Query hooks: the only way components read or change data (AGENTS.md). */
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { CreatePatientBody, DateKey, LoginBody, Me, RegisterBody, RoundKey } from '@yajai/contract';
-import { keys } from './keys';
+import {
+  useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient,
+} from '@tanstack/react-query';
+import type {
+  CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
+} from '@yajai/contract';
+import { keys, patientScoped } from './keys';
 import { useApi } from './provider';
 
 /** Overview data refreshes every 15 s while open and on returning to the tab (FR-D1-5). */
 export const POLL_MS = 15_000;
-
 
 /**
  * The signed-in user changed: drop every other user's cached data. The `me` query itself stays in the
@@ -64,15 +67,128 @@ export function useRound(id: string, date: DateKey, round: RoundKey) {
   return useQuery({ queryKey: keys.round(id, date, round), queryFn: () => api.round(id, date, round), refetchInterval: POLL_MS });
 }
 
-export function useConfirm(id: string, date: DateKey, round: RoundKey) {
+/**
+ * After any change to a patient, refetch everything cached about that patient. The refetch is not awaited:
+ * TanStack Query runs a `mutate(…, { onSuccess })` callback only while the calling component is mounted, and
+ * a refetch can unmount it first (the edited medication gets a new id, a removed member leaves the list), so
+ * the toast and navigation in those callbacks would silently never run.
+ */
+function usePatientChanged(id: string) {
+  const qc = useQueryClient();
+  return () => { void qc.invalidateQueries({ predicate: patientScoped(id) }); };
+}
+
+/**
+ * A round action. `key` is made once per press: a network retry of the same press is answered from the
+ * server's stored result, so the action is recorded once.
+ */
+export type RoundAction = { kind: 'confirm' } | { kind: 'snooze' } | { kind: 'skip'; reason: SkipReason };
+
+export function useRoundAction(id: string, date: DateKey, round: RoundKey) {
+  const api = useApi();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: ({ action, key }: { action: RoundAction; key: string }) => {
+      switch (action.kind) {
+        case 'confirm': return api.confirm(id, date, round, key);
+        case 'snooze': return api.snooze(id, date, round, key);
+        case 'skip': return api.skip(id, date, round, action.reason, key);
+      }
+    },
+    onSettled: changed,
+  });
+}
+
+export function useAckUrgent(id: string) {
+  const api = useApi();
+  const changed = usePatientChanged(id);
+  return useMutation({ mutationFn: (v: { lastMissedRound: string; key: string }) => api.ackUrgent(id, v.lastMissedRound, v.key), onSettled: changed });
+}
+
+export function useToday(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.today(id), queryFn: () => api.today(id), refetchInterval: POLL_MS });
+}
+
+export function useMedications(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.medications(id), queryFn: () => api.medications(id) });
+}
+
+/** Add (`medId` null) or edit a medication. */
+export function useSaveMedication(id: string, medId: string | null) {
+  const api = useApi();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: (v: { body: MedicationBody; key: string }) =>
+      (medId ? api.updateMedication(medId, v.body, v.key) : api.addMedication(id, v.body, v.key)),
+    onSettled: changed,
+  });
+}
+
+export function useDeleteMedication(id: string) {
+  const api = useApi();
+  const changed = usePatientChanged(id);
+  return useMutation({ mutationFn: (v: { medId: string; key: string }) => api.deleteMedication(v.medId, v.key), onSettled: changed });
+}
+
+export function useSettings(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.settings(id), queryFn: () => api.settings(id) });
+}
+
+export function usePatchSettings(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: (v: { patch: SettingsPatch; key: string }) => api.patchSettings(id, v.patch, v.key),
+    onSuccess: (s) => qc.setQueryData(keys.settings(id), s),
+    onSettled: () => { changed(); void qc.invalidateQueries({ queryKey: keys.patients }); },
+  });
+}
+
+export function useHistory(id: string, from: DateKey, to: DateKey) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.history(id, from, to), queryFn: () => api.history(id, from, to) });
+}
+
+export function useActivity(id: string) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: keys.activity(id),
+    queryFn: ({ pageParam }) => api.activity(id, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+export function useMembers(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.members(id), queryFn: () => api.members(id) });
+}
+
+export function useCreateInvite(id: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (body: CreateInviteBody) => api.createInvite(id, body) });
+}
+
+export function useRemoveMember(id: string) {
+  const api = useApi();
+  const changed = usePatientChanged(id);
+  return useMutation({ mutationFn: (v: { userId: string; key: string }) => api.removeMember(id, v.userId, v.key), onSettled: changed });
+}
+
+export function useAcceptInvite() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    // one key per press: a network retry of the same press is answered from the server's stored result
-    mutationFn: (idempotencyKey: string) => api.confirm(id, date, round, idempotencyKey),
-    onSettled: () => Promise.all([
-      qc.invalidateQueries({ queryKey: keys.today(id) }),
-      qc.invalidateQueries({ queryKey: keys.round(id, date, round) }),
-    ]),
+    mutationFn: (v: { token: string; key: string }) => api.acceptInvite(v.token, v.key),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.patients }),
   });
+}
+
+export function useHistoryCsv(id: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (v: { from: DateKey; to: DateKey }) => api.historyCsv(id, v.from, v.to) });
 }

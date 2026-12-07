@@ -11,10 +11,18 @@ describe('parse', () => {
     expect(parse('#/round/malee/2026-12-06/lunch')).toEqual({ name: 'overview' });
   });
   it('reads med routes', () => {
-    expect(parse('#/meds/new')).toEqual({ name: 'med-edit' });
-    expect(parse('#/meds/edit/m1')).toEqual({ name: 'med-edit', id: 'm1' });
+    expect(parse('#/meds')).toEqual({ name: 'meds' });
+    expect(parse('#/meds/p1')).toEqual({ name: 'meds', patientId: 'p1' });
+    expect(parse('#/meds/p1/new')).toEqual({ name: 'med-edit', patientId: 'p1' });
+    expect(parse('#/meds/p1/edit/m1')).toEqual({ name: 'med-edit', patientId: 'p1', id: 'm1' });
     expect(parse('#/refill')).toEqual({ name: 'refill' });
     expect(parse('#/refill/malee')).toEqual({ name: 'refill', patientId: 'malee' });
     expect(parse('#/unknown')).toEqual({ name: 'overview' });
+  });
+  it('reads patient tabs and invite links', () => {
+    expect(parse('#/history/p1')).toEqual({ name: 'history', patientId: 'p1' });
+    expect(parse('#/settings')).toEqual({ name: 'settings' });
+    expect(parse('#/invite/abc')).toEqual({ name: 'invite', token: 'abc' });
+    expect(parse('#/invite')).toEqual({ name: 'overview' });
   });
 });

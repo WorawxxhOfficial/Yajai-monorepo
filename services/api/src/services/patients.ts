@@ -6,6 +6,7 @@ import { appendAudit } from '../db/repositories/audit';
 import { insertPatient, listPatientsForUser } from '../db/repositories/patients';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
+import { ensurePatientRoom } from './members';
 import { patientDto } from './views';
 
 type CreatePatientInput = z.output<typeof CreatePatientBodySchema>;
@@ -22,6 +23,7 @@ export async function createPatient(deps: Deps, userId: string, body: CreatePati
   if (problems.length > 0) throw new AppError('SCHEDULE_INVALID', { problems });
   const now = deps.clock.now();
   return deps.database.db.transaction(async (tx) => {
+    await ensurePatientRoom(tx, userId);
     const row = await insertPatient(tx, {
       displayName: body.displayName,
       initial: body.initial ?? initialOf(body.displayName),

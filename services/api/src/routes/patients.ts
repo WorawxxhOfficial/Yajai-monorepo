@@ -2,14 +2,17 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   ConfirmBodySchema, CreatePatientBodySchema, PatientListSchema, PatientParamsSchema, PatientSchema,
-  RoundActionResponseSchema, RoundDetailResponseSchema, RoundParamsSchema, TodayResponseSchema,
+  RoundActionResponseSchema, RoundDetailResponseSchema, RoundParamsSchema, SkipBodySchema, SnoozeBodySchema,
+  TodayResponseSchema, UrgentAckBodySchema, OkSchema,
 } from '@yajai/contract';
 import type { Deps } from '../deps';
 import { requireAccess } from '../http/access';
 import { idempotent } from '../http/idempotency';
 import { requireUser } from '../http/session';
 import { createPatient, listPatients } from '../services/patients';
-import { confirmRound, roundDetail, today } from '../services/rounds';
+import { confirmRound, skipRound, snoozeRound } from '../services/roundActions';
+import { roundDetail, today } from '../services/rounds';
+import { ackUrgent } from '../services/urgent';
 import { patientDto } from '../services/views';
 
 export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) => {
@@ -40,14 +43,43 @@ export const patientRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app) 
     };
   });
 
-  app.post('/patients/:id/rounds/:date/:round/confirm', {
-    schema: { params: RoundParamsSchema, body: ConfirmBodySchema, response: { 200: RoundActionResponseSchema } },
-  }, async (req) => {
+  const roundAction = { params: RoundParamsSchema, response: { 200: RoundActionResponseSchema } };
+
+  app.post('/patients/:id/rounds/:date/:round/confirm', { schema: { ...roundAction, body: ConfirmBodySchema } }, async (req) => {
     const user = await requireUser(deps, req);
     const { id, date, round } = req.params;
     return idempotent(deps, req, user.id, 200, async (tx) => {
       const access = await requireAccess(tx, user.id, id, 'confirm');
-      return { round: await confirmRound(deps, tx, access, user.id, date, round) };
+      return { round: await confirmRound(deps, tx, { access, userId: user.id, date, round }) };
+    });
+  });
+
+  app.post('/patients/:id/rounds/:date/:round/skip', { schema: { ...roundAction, body: SkipBodySchema } }, async (req) => {
+    const user = await requireUser(deps, req);
+    const { id, date, round } = req.params;
+    return idempotent(deps, req, user.id, 200, async (tx) => {
+      const access = await requireAccess(tx, user.id, id, 'skip');
+      return { round: await skipRound(deps, tx, { access, userId: user.id, date, round }, req.body.reason) };
+    });
+  });
+
+  app.post('/patients/:id/rounds/:date/:round/snooze', { schema: { ...roundAction, body: SnoozeBodySchema } }, async (req) => {
+    const user = await requireUser(deps, req);
+    const { id, date, round } = req.params;
+    return idempotent(deps, req, user.id, 200, async (tx) => {
+      const access = await requireAccess(tx, user.id, id, ['snooze_caregiver', 'snooze_patient']);
+      return { round: await snoozeRound(deps, tx, { access, userId: user.id, date, round }) };
+    });
+  });
+
+  app.post('/patients/:id/urgent/ack', {
+    schema: { params: PatientParamsSchema, body: UrgentAckBodySchema, response: { 200: OkSchema } },
+  }, async (req) => {
+    const user = await requireUser(deps, req);
+    return idempotent(deps, req, user.id, 200, async (tx) => {
+      const access = await requireAccess(tx, user.id, req.params.id, 'ack_urgent');
+      await ackUrgent(deps, tx, access, user.id, req.body.lastMissedRound);
+      return { ok: true as const };
     });
   });
 };

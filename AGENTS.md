@@ -53,6 +53,7 @@ Every line here becomes a pattern later agents copy. Build it right the first ti
 | Test | `pnpm test` |
 | Build | `pnpm build` |
 | Everything | `pnpm check` (run before every commit) |
+| e2e (Playwright + axe, 390 and 1280 px) | `pnpm e2e` (needs Postgres; see `apps/web-app/playwright.config.ts`) |
 | Review gate | `scripts/no-bad-seed/codex-gate.sh --uncommitted` |
 
 ### Golden references (follow their structure; do not copy a file just because it is nearby)

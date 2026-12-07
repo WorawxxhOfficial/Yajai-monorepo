@@ -1,5 +1,5 @@
 /** Read-side of the demo data: every state comes from `@yajai/domain`, exactly as on the server. */
-import { ROUND_KEYS, roundId, type DateKey, type RoundKey } from '@yajai/contract';
+import { ROUND_KEYS, roundId, type ActivityItem, type DateKey, type RoundKey } from '@yajai/contract';
 import {
   addDays, addMinutes, dayStart, nextSlot, refillPlan, required, urgentCandidate, viewRound,
   type RoundFacts, type RoundView,
@@ -10,13 +10,6 @@ import type { Medication, Patient, RefillState, RoundRecord } from './types';
 
 export interface DayRound extends RoundView { id: string; pills: number; record?: RoundRecord }
 export interface DemoUrgent { rounds: DayRound[]; lastMissedId: string }
-export interface ActivityItem {
-  key: string;
-  at: Date;
-  title: string;
-  detail: string;
-  tone: 'ok' | 'late' | 'confirmed' | 'skipped' | 'missed' | 'urgent';
-}
 
 /** Demo records → the facts the domain rules read. */
 export const toFacts = (rec?: RoundRecord): RoundFacts => ({
@@ -76,33 +69,27 @@ export function demoRefill(d: AppData, pid: string): RefillState {
 }
 
 function activityOf(d: AppData, pid: string, v: DayRound): ActivityItem | null {
-  const a = m.history.activity;
   const rec = v.record;
   const at = rec?.at ? new Date(rec.at) : v.closeAt;
-  if (at > demoNow(d)) return null;
-  const who = memberName(d, pid, rec?.by);
-  const base = { key: v.id, at };
-  switch (v.state) {
-    case 'on_time': return { ...base, tone: 'ok', title: a.taken(v.round), detail: m.via[rec?.via ?? 'device'] };
-    case 'late': return { ...base, tone: 'late', title: a.late(v.round), detail: m.via[rec?.via ?? 'device'] };
-    case 'confirmed': return {
-      ...base, tone: 'confirmed', title: a.confirmed(v.round),
-      detail: rec?.via === 'line_group' ? a.groupConfirmed(who) : a.confirmedBy(who, m.via[rec?.via ?? 'app']),
-    };
-    case 'skipped': return { ...base, tone: 'skipped', title: a.skipped(v.round), detail: a.skippedBy(rec?.reason ? m.labels.skipReason[rec.reason] : '-', who) };
-    case 'missed': return { ...base, tone: 'missed', title: a.missed(v.round), detail: a.missedDetail };
-    default: return null;
-  }
+  if (at > demoNow(d) || v.state === 'upcoming' || v.state === 'alerting') return null;
+  const by = rec?.by
+    ? { type: rec.via === 'line_group' ? 'line' as const : 'user' as const, id: rec.by, name: memberName(d, pid, rec.by) }
+    : null;
+  return {
+    kind: 'round', id: v.id, at: at.toISOString(), date: v.date, round: v.round, outcome: v.state,
+    by, via: rec?.via ?? (v.state === 'missed' ? null : 'device'), skipReason: rec?.reason ?? null,
+  };
 }
 
+/** The activity feed in the API's shape, newest first. */
 export function demoActivity(d: AppData, pid: string): ActivityItem[] {
   const items = closedRounds(d, pid).map((v) => activityOf(d, pid, v)).filter((x): x is ActivityItem => x !== null);
   const ack = d.urgentAcks[pid];
   if (ack && new Date(ack.at) <= demoNow(d)) {
     items.push({
-      key: `ack-${ack.lastMissedId}`, at: new Date(ack.at), tone: 'urgent',
-      title: m.history.activity.urgentTitle, detail: m.history.activity.urgentAcked(memberName(d, pid, ack.by)),
+      kind: 'urgent_ack', id: `ack-${ack.lastMissedId}`, at: ack.at, subject: ack.lastMissedId,
+      by: { type: 'user', id: ack.by, name: memberName(d, pid, ack.by) },
     });
   }
-  return items.sort((a, b) => b.at.getTime() - a.at.getTime());
+  return items.sort((a, b) => b.at.localeCompare(a.at));
 }

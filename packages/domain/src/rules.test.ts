@@ -4,7 +4,7 @@ import {
   activeClaimant, activeUrgent, addMinutes, adherence, canAny, loginLockedUntil, sessionExpiry, sessionNeedsRenewal, applySnoozes, at, can, claimStatus, decideClaim, decideGroupConfirm,
   decideOutcome, decideSnooze, escalationSteps, fmtPercent, fmtTime, groupRoundSummary, isLowStock, isValidSchedule,
   medsForRound, missedStreak, needsGroupCloseMessage, nextSlot, notificationKey, pillsForRound, refillDueDate, refillPlan,
-  remainingRounds, shouldNotifyGroupOnTaken, shouldRaiseUrgent, slotFor, slotInfo, slotLoad, slotLoads, slotOfRound,
+  remainingRounds, shouldNotifyGroupOnTaken, shouldRaiseUrgent, slotFor, slotInfo, slotCheck, slotLoad, slotLoads, slotOfRound,
   slotStates, snoozedUntil, STEP_RECIPIENTS, trayTimeoutDue, underCap, urgentCandidate, urgentRenotifyDue, urgentToGroup,
   validateSchedule, viewRound, type RoundFacts, type SnoozeFact,
 } from './index';
@@ -303,6 +303,14 @@ describe('slots and refill (BRD 4.8, FR-MED-3)', () => {
     expect(medsForRound(meds, 'evening')).toEqual([meds[1]]);
     expect([slotLoad(6), slotLoad(7), slotLoad(8), slotLoad(9)]).toEqual(['ok', 'crowded', 'crowded', 'overfilled']);
     expect(slotLoads(meds)).toEqual({ morning: 'ok', noon: 'ok', evening: 'ok', bedtime: 'ok' });
+  });
+
+  it('lists the rounds to refuse and to warn about, in day order', () => {
+    const heavy = [{ perDose: 4, rounds: ['bedtime', 'noon'] as const }, { perDose: 4, rounds: ['noon', 'morning'] as const },
+      { perDose: 1, rounds: ['noon'] as const }];
+    expect(slotCheck(heavy)).toEqual({ over: ['noon'], crowded: [] });
+    expect(slotCheck([...heavy, { perDose: 4, rounds: ['morning'] as const }])).toEqual({ over: ['noon'], crowded: ['morning'] });
+    expect(slotCheck([])).toEqual({ over: [], crowded: [] });
   });
 });
 
