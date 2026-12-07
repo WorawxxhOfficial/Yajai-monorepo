@@ -1,107 +1,80 @@
-import { useEffect, useState } from 'react';
-import { pad2 } from '@yajai/domain';
+/** App shell: sign-in gate, navigation (bottom tabs on phones, sidebar from 1024 px) and the screen for the route. */
+import { lazy, Suspense, useEffect } from 'react';
+import { ApiError } from './api/client';
+import { useLogout, useMe } from './api/hooks';
+import { m } from './messages';
 import { go, useRoute, type Route } from './router';
-import { useStore } from './store/store';
-import { History } from './screens/History';
-import { MedEdit } from './screens/MedEdit';
-import { Meds } from './screens/Meds';
+import { Auth } from './screens/Auth';
+import { NotYet } from './screens/NotYet';
 import { Overview } from './screens/Overview';
-import { Refill } from './screens/Refill';
 import { RoundDetail } from './screens/RoundDetail';
-import { Settings } from './screens/Settings';
-import { Urgent } from './screens/Urgent';
 import { Icon } from './ui/Icon';
-import { ToastHost } from './ui/parts';
+import { LoadError, Loading, ToastHost } from './ui/parts';
+
+// Vite turns the condition into a constant, so normal builds drop the demo chunk entirely (FR-DEMO-2).
+const DemoRoutes = import.meta.env.VITE_DEMO === '1' ? lazy(() => import('./demo/DemoRoutes')) : null;
 
 const TABS = [
-  { path: '/', name: 'overview', label: 'ภาพรวม', icon: 'home' },
-  { path: '/meds', name: 'meds', label: 'ตารางยา', icon: 'pill' },
-  { path: '/history', name: 'history', label: 'ประวัติ', icon: 'chart' },
-  { path: '/settings', name: 'settings', label: 'ตั้งค่า', icon: 'settings' },
+  { path: '/', name: 'overview', label: m.nav.overview, icon: 'home' },
+  { path: '/meds', name: 'meds', label: m.nav.meds, icon: 'pill' },
+  { path: '/history', name: 'history', label: m.nav.history, icon: 'chart' },
+  { path: '/settings', name: 'settings', label: m.nav.settings, icon: 'settings' },
 ] as const;
 
-const PRESETS = [
-  { min: 8 * 60 + 15, label: 'เช้า' },
-  { min: 12 * 60 + 22, label: '12:22' },
-  { min: 18 * 60 + 25, label: '18:25' },
-  { min: 21 * 60 + 5, label: '21:05' },
-];
+const tabOf = (route: Route) => {
+  if (route.name === 'round' || route.name === 'urgent') return 'overview';
+  if (route.name === 'med-edit' || route.name === 'refill') return 'meds';
+  return route.name;
+};
 
 function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'overview': return <Overview />;
-    case 'round': return <RoundDetail patientId={route.patientId} date={route.date} round={route.round} />;
-    case 'urgent': return <Urgent patientId={route.patientId} />;
-    case 'meds': return <Meds />;
-    case 'med-edit': return <MedEdit key={route.id ?? 'new'} id={route.id} />;
-    case 'refill': return <Refill />;
-    case 'history': return <History />;
-    case 'settings': return <Settings />;
+    case 'round': return <RoundDetail key={`${route.patientId}/${route.date}/${route.round}`} {...route} />;
+    default:
+      return DemoRoutes ? <Suspense fallback={<Loading />}><DemoRoutes route={route} /></Suspense> : <NotYet />;
   }
 }
 
-/** Demo clock: the app runs on mock data, so this bar lets the team jump to interesting moments. */
-function DemoBar() {
-  const s = useStore();
-  const [open, setOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const min = s.data.clockMin;
-
-  useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(() => s.setClock(s.data.clockMin + 1), 1000); // 1 s = 1 min
-    return () => clearInterval(t);
-  }, [playing, s]);
-
+function Nav({ route }: { route: Route }) {
+  const logout = useLogout();
+  const tab = tabOf(route);
   return (
-    <div className={`demobar ${open ? 'open' : ''}`}>
-      <button type="button" className="demo-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name="clock" size={16} /> เวลาจำลอง <b>{pad2(Math.floor(min / 60))}:{pad2(min % 60)}</b>
+    <nav className="tabbar" aria-label={m.nav.label}>
+      <p className="nav-brand">{m.nav.brand}</p>
+      {TABS.map((t) => (
+        <button key={t.name} type="button" className={tab === t.name ? 'on' : ''} aria-current={tab === t.name ? 'page' : undefined}
+          onClick={() => go(t.path)}>
+          <Icon name={t.icon} size={22} />
+          <span>{t.label}</span>
+        </button>
+      ))}
+      <button type="button" className="nav-logout" disabled={logout.isPending} onClick={() => logout.mutate()}>
+        <Icon name="back" size={22} />
+        <span>{m.nav.logout}</span>
       </button>
-      {open && (
-        <div className="demo-panel">
-          <div className="demo-row">
-            <button type="button" onClick={() => s.setClock(min - 10)}>−10</button>
-            <button type="button" className="play" aria-label={playing ? 'หยุด' : 'เดินเวลา'} onClick={() => setPlaying(!playing)}>
-              <Icon name={playing ? 'pause' : 'play'} size={16} />
-            </button>
-            <button type="button" onClick={() => s.setClock(min + 10)}>+10</button>
-          </div>
-          <div className="demo-row">
-            {PRESETS.map((p) => (
-              <button key={p.min} type="button" className={min === p.min ? 'on' : ''} onClick={() => s.setClock(p.min)}>{p.label}</button>
-            ))}
-          </div>
-          <p>ข้อมูลจำลอง · ยังไม่ต่อเครื่องจริง</p>
-        </div>
-      )}
-    </div>
+    </nav>
   );
 }
 
 export function App() {
+  const me = useMe();
   const route = useRoute();
-  const tab = route.name === 'round' || route.name === 'urgent' ? 'overview'
-    : route.name === 'med-edit' || route.name === 'refill' ? 'meds' : route.name;
   const full = route.name === 'urgent';
 
   useEffect(() => { window.scrollTo(0, 0); }, [route.name]);
 
+  if (me.isPending) return <Loading />;
+  if (me.isError) {
+    if (me.error instanceof ApiError && me.error.code === 'UNAUTHENTICATED') return <><Auth /><ToastHost /></>;
+    return <main className="auth"><LoadError message={me.error.message} onRetry={() => void me.refetch()} /></main>;
+  }
+
   return (
     <div className={`app ${full ? 'full' : ''}`}>
-      <DemoBar />
+      {DemoRoutes && <Suspense fallback={null}><DemoRoutes route={null} /></Suspense>}
+      {!full && <Nav route={route} />}
       <main><Screen route={route} /></main>
-      {!full && (
-        <nav className="tabbar" aria-label="เมนูหลัก">
-          {TABS.map((t) => (
-            <button key={t.name} type="button" className={tab === t.name ? 'on' : ''} aria-current={tab === t.name ? 'page' : undefined}
-              onClick={() => go(t.path)}>
-              <Icon name={t.icon} size={22} />
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </nav>
-      )}
       <ToastHost />
     </div>
   );

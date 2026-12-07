@@ -8,7 +8,7 @@ export type Route =
   | { name: 'urgent'; patientId: string }
   | { name: 'meds' }
   | { name: 'med-edit'; id?: string }
-  | { name: 'refill' }
+  | { name: 'refill'; patientId?: string }
   | { name: 'history' }
   | { name: 'settings' };
 
@@ -28,7 +28,7 @@ export function parse(hash: string): Route {
       if (parts[1] === 'new') return { name: 'med-edit' };
       if (parts[1] === 'edit' && parts[2]) return { name: 'med-edit', id: parts[2] };
       return { name: 'meds' };
-    case 'refill': return { name: 'refill' };
+    case 'refill': return parts[1] ? { name: 'refill', patientId: parts[1] } : { name: 'refill' };
     case 'history': return { name: 'history' };
     case 'settings': return { name: 'settings' };
     default: return { name: 'overview' };

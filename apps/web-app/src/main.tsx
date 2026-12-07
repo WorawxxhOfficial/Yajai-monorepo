@@ -8,13 +8,16 @@ import '@fontsource/anuphan/thai-600.css';
 import '@fontsource/anuphan/thai-700.css';
 import './styles.css';
 import { App } from './App';
-import { StoreProvider } from './store/store';
+import { ApiProvider, createApiClient, makeQueryClient } from './api/provider';
 
-createRoot(required(document.getElementById('root'), '#root element')).render(
+const root = createRoot(required(document.getElementById('root'), '#root element'));
+const api = await createApiClient();
+
+root.render(
   <StrictMode>
-    <StoreProvider>
+    <ApiProvider api={api} queryClient={makeQueryClient()}>
       <App />
-    </StoreProvider>
+    </ApiProvider>
   </StrictMode>,
 );
 

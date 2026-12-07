@@ -13,6 +13,8 @@ describe('parse', () => {
   it('reads med routes', () => {
     expect(parse('#/meds/new')).toEqual({ name: 'med-edit' });
     expect(parse('#/meds/edit/m1')).toEqual({ name: 'med-edit', id: 'm1' });
+    expect(parse('#/refill')).toEqual({ name: 'refill' });
+    expect(parse('#/refill/malee')).toEqual({ name: 'refill', patientId: 'malee' });
     expect(parse('#/unknown')).toEqual({ name: 'overview' });
   });
 });

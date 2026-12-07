@@ -1,117 +1,133 @@
-import {
-  OUTCOME_LABEL, ROUND_LABEL, SKIP_REASON_LABEL, type RoundKey, type SkipReason,
-} from '@yajai/contract';
-import { escalationSteps, fmtTime, slotOfRound, stepFired, THAI_DAY_LONG, weekday, type EscalationStep } from '@yajai/domain';
+/** D2 round detail: the real alert timeline and the caregiver's actions for one round (FR-D2). */
+import { useState } from 'react';
+import { RoundClosedDetailsSchema, type DateKey, type Patient, type RoundKey, type RoundView } from '@yajai/contract';
+import { can, dateKey, fmtTime, weekday } from '@yajai/domain';
+import { ApiError } from '../api/client';
+import { useConfirm, useMe, useRound } from '../api/hooks';
+import { m } from '../messages';
 import { back } from '../router';
-import { useStore } from '../store/store';
-import { NotFound, TopBar, toast } from '../ui/parts';
 import { Icon } from '../ui/Icon';
+import { LoadError, Loading, NotFound, TopBar, toast } from '../ui/parts';
 
-function stepText(step: EscalationStep, short: string, group: string, now: Date, claimed: boolean) {
-  const fired = stepFired(step, now);
+type Step = RoundView['steps'][number];
+const t = m.roundDetail;
+
+function stepText(step: Step, p: Patient, claimed: boolean): string {
+  const group = p.lineGroupName ?? t.defaultGroup;
   switch (step.kind) {
-    case 'device': return `เครื่องและแอปเตือน${short}`;
-    case 'repeat': return `เตือนซ้ำ + LINE ส่วนตัว${short}`;
-    case 'caregiver': return 'LINE ส่วนตัวถึงคุณ (ผู้ดูแลหลัก)';
+    case 'device': return t.step.device(p.displayName);
+    case 'repeat': return t.step.repeat(p.displayName);
+    case 'caregiver': return t.step.caregiver;
     case 'group':
-      if (step.suppressed) return `งดแจ้งกลุ่ม “${group}” ช่วงกลางคืน`;
-      return fired ? `แจ้งกลุ่ม “${group}” แล้ว · ${claimed ? 'มีคนรับเรื่องแล้ว' : 'ยังไม่มีใครรับเรื่อง'}` : `แจ้งกลุ่ม “${group}”`;
-    case 'final': return 'เตือนผู้ดูแลครั้งสุดท้าย · เครื่องหยุดส่งเสียง';
-    case 'close': return 'ปิดรอบอัตโนมัติ = พลาด';
+      if (step.suppressed) return t.step.groupNight(group);
+      return step.fired ? t.step.groupFired(group, claimed) : t.step.group(group);
+    case 'final': return t.step.final;
+    case 'close': return t.step.close;
   }
 }
 
-export function RoundDetail({ patientId, date, round }: { patientId: string; date: string; round: RoundKey }) {
-  const s = useStore();
-  const p = s.findPatient(patientId);
-  if (!p) return <NotFound />;
-  const r = s.round(patientId, date, round);
-  const steps = escalationSteps(date, p.schedule, round, s.data.settings[patientId], r.facts.snoozes);
-  const slot = slotOfRound(s.data.refill[patientId].startDate, date, round);
-  const short = p.name;
+function Timeline({ p, r }: { p: Patient; r: RoundView }) {
   const open = r.state === 'alerting' || r.state === 'upcoming';
-  const lastFired = [...steps].reverse().find((x) => stepFired(x, s.now));
-  const isToday = date === s.data.seedDate;
-  const snoozedUntil = r.snoozedUntil && r.snoozedUntil > s.now ? r.snoozedUntil : null;
-  const phone = p.phone ?? '';
+  const lastFired = r.steps.filter((s) => s.fired).at(-1);
+  const snoozed = r.snoozedUntil && r.state === 'alerting' ? r.snoozedUntil : null;
+  return (
+    <section className="card">
+      <ol className="timeline">
+        {r.steps.map((st) => {
+          const current = r.state === 'alerting' && st === lastFired;
+          const cls = st.suppressed ? 'skip' : current ? 'current' : st.fired && open ? 'done' : !open ? 'past' : 'todo';
+          return (
+            <li key={st.kind} className={cls}>
+              <span className="t-time">{st.time}</span>
+              <span className="t-dot" aria-hidden="true" />
+              <span className="t-text">{stepText(st, p, r.record?.claim?.active ?? false)}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {snoozed && <p className="small note-inline"><Icon name="clock" size={16} /> {t.snoozedUntil(fmtTime(new Date(snoozed)))}</p>}
+    </section>
+  );
+}
 
-  const done = (msg: string) => { toast(msg); back('/'); };
+/** FR-D2-5: someone else closed the round first; the 409 carries who and when. */
+function conflictText(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.code !== 'ROUND_ALREADY_CLOSED') return null;
+  const details = RoundClosedDetailsSchema.safeParse(err.details);
+  const rec = details.success ? details.data.record : null;
+  if (!rec?.outcomeAt) return err.message;
+  return t.closedByOther(rec.by?.name ?? m.common.system, fmtTime(new Date(rec.outcomeAt)));
+}
+
+function Result({ r }: { r: RoundView }) {
+  if (r.state === 'alerting' || r.state === 'upcoming') return null;
+  const rec = r.record;
+  const time = fmtTime(new Date(rec?.outcomeAt ?? r.closeAt));
+  return (
+    <section className={`card result ${r.state}`}>
+      <p className="strong">{m.labels.outcome[r.state]}</p>
+      <p className="muted small">
+        {r.state === 'missed' || !rec?.by ? t.resultMissed(time) : t.resultBy(time, rec.by.name)}
+        {rec?.via && m.via[rec.via] ? ` · ${m.via[rec.via]}` : ''}
+        {rec?.skipReason ? t.resultReason(m.labels.skipReason[rec.skipReason]) : ''}
+      </p>
+    </section>
+  );
+}
+
+function Actions({ p, r, date, round }: { p: Patient; r: RoundView; date: DateKey; round: RoundKey }) {
+  const confirm = useConfirm(p.id, date, round);
+  const me = useMe();
+  // a fresh key per screen visit: a double tap or a network retry reuses it, so the API records one action
+  const [key] = useState(() => crypto.randomUUID());
+  const backfill = r.state === 'missed';
+  const allowed = can(p.myRole, backfill ? 'backfill' : 'confirm');
+  if (!allowed || (r.state !== 'alerting' && !backfill)) return null;
+
+  const press = () => confirm.mutate(key, {
+    onSuccess: () => { toast(backfill ? t.backfillDone : t.confirmDone(round)); back('/'); },
+  });
+  const conflict = conflictText(confirm.error);
+
+  return (
+    <>
+      {backfill ? (
+        <button type="button" className="btn outline block" disabled={confirm.isPending} onClick={press}>
+          {confirm.isPending ? t.sending : t.backfill}
+        </button>
+      ) : (
+        <button type="button" className="bigaction" disabled={confirm.isPending} onClick={press}>
+          <strong>{confirm.isPending ? t.sending : t.confirm}</strong>
+          {me.data && <span>{t.confirmSub(me.data.displayName)}</span>}
+        </button>
+      )}
+      {confirm.error && <p className="danger small center" role="alert">{conflict ?? confirm.error.message}</p>}
+    </>
+  );
+}
+
+export function RoundDetail({ patientId, date, round }: { patientId: string; date: DateKey; round: RoundKey }) {
+  const q = useRound(patientId, date, round);
+  if (q.isPending) return <div className="screen"><TopBar title={m.labels.round[round]} /><Loading /></div>;
+  if (q.isError) {
+    if (q.error instanceof ApiError && (q.error.code === 'NOT_FOUND' || q.error.code === 'VALIDATION_FAILED')) return <NotFound />;
+    return <div className="screen"><TopBar title={m.labels.round[round]} /><LoadError message={q.error.message} onRetry={() => void q.refetch()} /></div>;
+  }
+  const { patient: p, round: r } = q.data;
+  // display only: name the weekday when the round is not from the viewer's today
+  const day = date === dateKey(new Date()) ? null : m.labels.weekdayLong[weekday(date)];
 
   return (
     <div className="screen">
-      <TopBar
-        title={`${p.name} · รอบ${ROUND_LABEL[round]}`}
-        sub={`${isToday ? '' : `วัน${THAI_DAY_LONG[weekday(date)]} · `}${fmtTime(r.start)} · ยา ${r.pills} เม็ด${slot ? ` · ช่องที่ ${slot}` : ''}`}
-      />
-
-      <section className="card">
-        <ol className="timeline">
-          {steps.map((st) => {
-            const fired = stepFired(st, s.now);
-            const current = open && st === lastFired && r.state === 'alerting';
-            const cls = st.suppressed ? 'skip' : current ? 'current' : fired && open ? 'done' : !open ? 'past' : 'todo';
-            return (
-              <li key={st.kind} className={cls}>
-                <span className="t-time">{st.time}</span>
-                <span className="t-dot" aria-hidden="true" />
-                <span className="t-text">{stepText(st, short, p.groupName ?? 'กลุ่มดูแล', s.now, !!r.record?.claimedBy)}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {snoozedUntil && <p className="small note-inline"><Icon name="clock" size={16} /> เลื่อนเตือนไว้ถึง {fmtTime(snoozedUntil)}</p>}
-      </section>
-
-      {r.state === 'alerting' && (
-        <>
-          <button type="button" className="bigaction" onClick={() => { s.confirmTaken(patientId, date, round); done(`ปิดรอบ${ROUND_LABEL[round]}แล้ว · หยุดแจ้งเตือนทั้งหมด`); }}>
-            <strong>กินแล้ว (ลืมกด)</strong>
-            <span>ปิดรอบ · บันทึกว่าน้องเอเป็นคนยืนยัน</span>
-          </button>
-          <div className="grid2">
-            <button type="button" className="btn outline" disabled={r.facts.snoozes.some((x) => x.role === 'caregiver')}
-              onClick={() => { s.snooze(patientId, date, round); toast('เลื่อนเตือนอีก 15 นาที'); }}>
-              {r.facts.snoozes.some((x) => x.role === 'caregiver') ? 'เลื่อนเตือนแล้ว' : 'เตือนอีก 15 นาที'}
-            </button>
-            <a className="btn outline" href={`tel:${phone.replace(/-/g, '')}`}><Icon name="phone" size={18} /> โทร</a>
-          </div>
-        </>
+      <TopBar title={t.title(p.displayName, round)} sub={t.sub(day, fmtTime(new Date(r.start)), r.pills, r.slot)} />
+      <Timeline p={p} r={r} />
+      <Actions key={r.state} p={p} r={r} date={date} round={round} />
+      {r.state === 'alerting' && p.phone && (
+        <a className="btn outline block" href={`tel:${p.phone.replace(/[^0-9+]/g, '')}`}><Icon name="phone" size={18} /> {m.common.call}</a>
       )}
-
-      {open && (
-        <section className="card">
-          <p className="strong">ข้ามรอบนี้ เพราะ</p>
-          <div className="chiprow">
-            {(Object.keys(SKIP_REASON_LABEL) as SkipReason[]).map((k) => (
-              <button key={k} type="button" className="chip" onClick={() => { s.skip(patientId, date, round, k); done(`ข้ามรอบ${ROUND_LABEL[round]} · ${SKIP_REASON_LABEL[k]}`); }}>
-                {SKIP_REASON_LABEL[k]}
-              </button>
-            ))}
-          </div>
-          <p className="muted small">ยาของรอบที่ข้ามจะถูกส่งลงกล่องเก็บด้านหลังเครื่อง</p>
-        </section>
-      )}
-
-      {!open && (
-        <section className={`card result ${r.state}`}>
-          <p className="strong">{OUTCOME_LABEL[r.state as keyof typeof OUTCOME_LABEL]}</p>
-          <p className="muted small">
-            {r.record?.at ? `${fmtTime(new Date(r.record.at))} · ` : `${fmtTime(r.closeAt)} · `}
-            {r.state === 'missed' ? 'ไม่มีใครจัดการ ระบบปิดรอบอัตโนมัติ' : `โดย ${s.memberName(patientId, r.record?.by)}`}
-            {r.record?.reason ? ` · เหตุผล: ${SKIP_REASON_LABEL[r.record.reason]}` : ''}
-          </p>
-          {r.state === 'missed' && (
-            <button type="button" className="btn outline block" onClick={() => { s.confirmTaken(patientId, date, round); done('บันทึกย้อนหลังว่ากินแล้ว'); }}>
-              ยืนยันว่ากินแล้ว (บันทึกย้อนหลัง)
-            </button>
-          )}
-        </section>
-      )}
-
-      {r.state === 'alerting' && (
-        <p className="muted small center">ถ้าไม่มีใครจัดการ ระบบปิดรอบเป็น “พลาด” อัตโนมัติเวลา {fmtTime(r.closeAt)}</p>
-      )}
-      {r.state === 'upcoming' && <p className="muted small center">ยังไม่ถึงเวลา · เครื่องจะเริ่มเตือนเวลา {fmtTime(r.start)}</p>}
+      <Result r={r} />
+      {r.state === 'alerting' && <p className="muted small center">{t.autoCloseNote(fmtTime(new Date(r.closeAt)))}</p>}
+      {r.state === 'upcoming' && <p className="muted small center">{t.upcomingNote(fmtTime(new Date(r.start)))}</p>}
     </div>
   );
 }
