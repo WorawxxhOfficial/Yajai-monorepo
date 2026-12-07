@@ -67,10 +67,15 @@ export function useRound(id: string, date: DateKey, round: RoundKey) {
   return useQuery({ queryKey: keys.round(id, date, round), queryFn: () => api.round(id, date, round), refetchInterval: POLL_MS });
 }
 
-/** After any change to a patient, refetch everything cached about that patient. */
+/**
+ * After any change to a patient, refetch everything cached about that patient. The refetch is not awaited:
+ * TanStack Query runs a `mutate(…, { onSuccess })` callback only while the calling component is mounted, and
+ * a refetch can unmount it first (the edited medication gets a new id, a removed member leaves the list), so
+ * the toast and navigation in those callbacks would silently never run.
+ */
 function usePatientChanged(id: string) {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ predicate: patientScoped(id) });
+  return () => { void qc.invalidateQueries({ predicate: patientScoped(id) }); };
 }
 
 /**
@@ -139,7 +144,7 @@ export function usePatchSettings(id: string) {
   return useMutation({
     mutationFn: (v: { patch: SettingsPatch; key: string }) => api.patchSettings(id, v.patch, v.key),
     onSuccess: (s) => qc.setQueryData(keys.settings(id), s),
-    onSettled: () => Promise.all([changed(), qc.invalidateQueries({ queryKey: keys.patients })]),
+    onSettled: () => { changed(); void qc.invalidateQueries({ queryKey: keys.patients }); },
   });
 }
 

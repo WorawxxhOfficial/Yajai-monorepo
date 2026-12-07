@@ -1,0 +1,43 @@
+/**
+ * End-to-end tests against the real stack: the API on Postgres plus the Vite dev server (same origin through
+ * its proxy). Needs a Postgres database for E2E_DATABASE_URL (default: local `yajai_e2e`); migrations run on
+ * API start. Every test registers fresh users, so the database never needs resetting.
+ * Run: pnpm --filter @yajai/web-app e2e
+ */
+import { defineConfig, devices } from '@playwright/test';
+
+const API_PORT = 3000;
+const APP_PORT = 5180;
+const testKey = (byte: number) => Buffer.alloc(32, byte).toString('base64');
+
+export default defineConfig({
+  testDir: 'e2e',
+  testMatch: '**/*.e2e.ts',
+  fullyParallel: true,
+  forbidOnly: true,
+  retries: 0,
+  reporter: [['list']],
+  use: { baseURL: `http://localhost:${APP_PORT}`, trace: 'off', locale: 'th-TH', timezoneId: 'Asia/Bangkok' },
+  projects: [
+    { name: 'phone-390', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true } },
+    { name: 'desktop-1280', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+  ],
+  webServer: [
+    {
+      command: 'pnpm --filter @yajai/api start',
+      url: `http://localhost:${API_PORT}/healthz`,
+      reuseExistingServer: false,
+      env: {
+        NODE_ENV: 'test',
+        LOG_LEVEL: 'warn',
+        PORT: String(API_PORT),
+        DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://yajai:yajai@localhost:5432/yajai_e2e',
+        PUBLIC_URL: `http://localhost:${APP_PORT}`,
+        // fixed keys for a throwaway test database; never used outside e2e
+        SESSION_SECRET: testKey(7),
+        DATA_ENCRYPTION_KEY: testKey(9),
+      },
+    },
+    { command: `pnpm exec vite --port ${APP_PORT} --strictPort`, url: `http://localhost:${APP_PORT}`, reuseExistingServer: false },
+  ],
+});

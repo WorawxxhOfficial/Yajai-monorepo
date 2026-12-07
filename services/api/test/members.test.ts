@@ -42,6 +42,7 @@ describe('invite links (FR-SET-1)', () => {
     expect(body.url).toMatch(/^https:\/\/yajai\.test\/#\/invite\/[\w-]{43}$/);
     expect(body.expiresAt).toBe('2026-12-13T02:00:00.000Z');
     const b = await registerAgent(h.app, 'น้องบี');
+    h.clock.set('2026-12-06', '09:05'); // members list oldest first; the same instant would tie on random ids
     const joined = await accept(b, tokenOf(body.url));
     expect([joined.statusCode, AcceptInviteResponseSchema.parse(joined.json()).patientId]).toEqual([200, pid]);
     expect((await members(b)).map((m) => [m.displayName, m.role, m.relation, m.isMe])).toEqual([

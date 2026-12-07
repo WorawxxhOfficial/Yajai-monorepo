@@ -123,9 +123,13 @@ function CsvButton({ p, from, to }: { p: Patient; from: string; to: string }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = h.csvFile(p.displayName, from, to);
+      a.download = h.csvFile(from, to);
+      // the link must be in the document, and the URL alive until the browser has started the download,
+      // or Chrome drops the file name
+      document.body.append(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     },
   });
   return (

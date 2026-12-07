@@ -240,7 +240,8 @@ export const m = {
     tone: { ok: 'ตรงเวลา', late: 'ช้า', 'ok-soft': 'ผู้ดูแลยืนยัน', skip: 'ข้าม', missed: 'พลาด', alert: 'กำลังเตือน', future: 'ยังไม่ถึง' } as Record<string, string>,
     noRounds: 'ยังไม่มีรอบยาในช่วงนี้',
     csv: 'ดาวน์โหลด CSV ให้หมอ',
-    csvFile: (name: string, from: string, to: string) => `yajai-${name}-${from}-${to}.csv`,
+    /** ASCII only: Chromium drops a download name with Thai letters */
+    csvFile: (from: string, to: string) => `yajai-history-${from}-${to}.csv`,
     recent: 'ล่าสุด',
     more: 'ดูเพิ่ม',
     empty: 'ยังไม่มีประวัติ',
