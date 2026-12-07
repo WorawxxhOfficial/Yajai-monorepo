@@ -11,11 +11,11 @@ apps/
                    หน้าแรก: Exploded View ของตัวเครื่อง แยกชิ้นส่วน + จำลองการจ่ายยา
   web-app/         เว็บแอป (PWA) ฝั่งผู้ดูแล · ตอนนี้ใช้ข้อมูลจำลอง ติดตั้งลงหน้าจอโฮมได้
 packages/
-  contract/        ชนิดข้อมูลที่แอป เครื่อง และ LINE bot ใช้ร่วมกัน (path ของ Firebase)
-  domain/          กติกาของระบบ: เวลารอบ ขั้นการแจ้งเตือน ช่องยา สถิติ (มี unit test)
+  contract/        zod schema ของ API และโปรโตคอลเครื่อง, รหัส error, ตารางสิทธิ์
+  domain/          กติกาทั้งหมดของ BRD หัวข้อ 4: เวลารอบ ขั้นแจ้งเตือน เลื่อนเตือน รับเรื่อง แจ้งด่วน ช่องยา สถิติ (มีเทสต์)
 ```
 
-แผนถัดไป: `apps/mobile` (Expo), `services/server` (ตัวจับเวลา + LINE webhook บนเซิร์ฟเวอร์ Linux), `firmware/` (ESP32)
+แผนถัดไปตาม `docs/BRD.md` หัวข้อ 7.2 และ 14: `services/api`, `firmware/yajai-online`, `deploy/`
 
 ## เอกสาร
 
