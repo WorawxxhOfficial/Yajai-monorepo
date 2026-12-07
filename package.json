@@ -21,6 +21,7 @@
     "reset-password": "pnpm --filter @yajai/api reset-password",
     "list-devices": "pnpm --filter @yajai/api list-devices",
     "export-patient": "pnpm --filter @yajai/api export-patient",
+    "firmware-check": "pnpm --filter @yajai/api firmware-check",
     "seed-test-account": "pnpm --filter @yajai/api seed-test-account"
   },
   "devDependencies": {
