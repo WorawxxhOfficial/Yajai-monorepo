@@ -3,9 +3,16 @@
  * `DemoApiClient` (only in `VITE_DEMO=1` builds) answers from local demo data with the same shapes.
  */
 import type {
-  CreatePatientBody, DateKey, ErrorCode, LoginBody, Me, Patient, RegisterBody, RoundDetailResponse, RoundKey,
-  RoundView, TodayResponse,
+  ActivityItem, CreateInviteBody, CreatePatientBody, DateKey, ErrorCode, HistoryResponse, LoginBody, Me, Medication,
+  MedicationBody, MedicationSaveResponse, MembersResponse, Patient, RegisterBody, RoundDetailResponse, RoundKey, RoundView,
+  Settings, SettingsPatch, SkipReason, TodayResponse,
 } from '@yajai/contract';
+
+/** Every change carries a key made once per press, so a retry of that press is recorded once (FR-D2-4). */
+type Key = string;
+
+export interface ActivityPage { items: ActivityItem[]; nextCursor: string | null }
+export interface InviteLink { url: string; expiresAt: string }
 
 export interface ApiClient {
   me: () => Promise<Me>;
@@ -17,7 +24,24 @@ export interface ApiClient {
   today: (patientId: string) => Promise<TodayResponse>;
   round: (patientId: string, date: DateKey, round: RoundKey) => Promise<RoundDetailResponse>;
   /** "กินแล้ว (ลืมกด)" or a backfill; the key makes retries safe (FR-D2-4) */
-  confirm: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: string) => Promise<RoundView>;
+  confirm: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: Key) => Promise<RoundView>;
+  skip: (patientId: string, date: DateKey, round: RoundKey, reason: SkipReason, idempotencyKey: Key) => Promise<RoundView>;
+  snooze: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: Key) => Promise<RoundView>;
+  ackUrgent: (patientId: string, lastMissedRound: string, idempotencyKey: Key) => Promise<void>;
+  medications: (patientId: string) => Promise<Medication[]>;
+  addMedication: (patientId: string, body: MedicationBody, idempotencyKey: Key) => Promise<MedicationSaveResponse>;
+  updateMedication: (id: string, body: MedicationBody, idempotencyKey: Key) => Promise<MedicationSaveResponse>;
+  deleteMedication: (id: string, idempotencyKey: Key) => Promise<void>;
+  settings: (patientId: string) => Promise<Settings>;
+  patchSettings: (patientId: string, patch: SettingsPatch, idempotencyKey: Key) => Promise<Settings>;
+  history: (patientId: string, from: DateKey, to: DateKey) => Promise<HistoryResponse>;
+  /** the doctor's CSV (FR-HIS-4) */
+  historyCsv: (patientId: string, from: DateKey, to: DateKey) => Promise<Blob>;
+  activity: (patientId: string, cursor: string | null) => Promise<ActivityPage>;
+  members: (patientId: string) => Promise<MembersResponse>;
+  createInvite: (patientId: string, body: CreateInviteBody) => Promise<InviteLink>;
+  acceptInvite: (token: string, idempotencyKey: Key) => Promise<{ patientId: string }>;
+  removeMember: (patientId: string, userId: string, idempotencyKey: Key) => Promise<void>;
 }
 
 /** An error answer from the API (or a network failure, code INTERNAL with status 0). */

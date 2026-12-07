@@ -293,3 +293,13 @@ ul.card, ol.card { list-style: none; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* history: 30 days scroll sideways on phones */
+.hgrid-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.hg-cell.none { background: transparent; border: 1px dashed #d9dedb; }
+
+/* invite link */
+.members li.block { display: block; }
+.invite-link { display: grid; gap: 8px; }
+.invite-link input { width: 100%; font-size: 0.85rem; }
+.link.danger { color: var(--red); }

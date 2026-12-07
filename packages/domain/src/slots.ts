@@ -52,6 +52,12 @@ export function slotLoad(pills: number): SlotLoad {
 export const slotLoads = (meds: readonly MedForSlots[]) =>
   Object.fromEntries(ROUND_KEYS.map((r) => [r, slotLoad(pillsForRound(meds, r))])) as Record<RoundKey, SlotLoad>;
 
+/** FR-MED-3 for a whole set of meds: rounds to refuse (`over`) and rounds to warn about (`crowded`), in day order. */
+export function slotCheck(meds: readonly MedForSlots[]): { over: RoundKey[]; crowded: RoundKey[] } {
+  const loads = slotLoads(meds);
+  return { over: ROUND_KEYS.filter((r) => loads[r] === 'overfilled'), crowded: ROUND_KEYS.filter((r) => loads[r] === 'crowded') };
+}
+
 /** When a refill happens: rounds of the refill day that already started stay empty (BRD 4.8). */
 export interface RefillMoment {
   startDate: DateKey;

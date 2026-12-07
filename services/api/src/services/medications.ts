@@ -3,9 +3,9 @@
  * rounds that already started keep the meds they had (BRD 4.1, `medsAt`) and history stays true.
  */
 import {
-  ROUND_KEYS, type Medication, type MedicationBody, type RoundKey,
+  type Medication, type MedicationBody, type RoundKey,
 } from '@yajai/contract';
-import { required, slotLoads, type MedForSlots } from '@yajai/domain';
+import { required, slotCheck, type MedForSlots } from '@yajai/domain';
 import type { Db } from '../db/client';
 import { appendAudit } from '../db/repositories/audit';
 import {
@@ -24,10 +24,9 @@ export interface MedicationSave { medication: Medication; crowdedRounds: RoundKe
 
 /** FR-MED-3: refuse more than 8 pills in a slot, warn above 6. */
 function checkSlots(meds: readonly MedForSlots[]): RoundKey[] {
-  const loads = slotLoads(meds);
-  const over = ROUND_KEYS.filter((r) => loads[r] === 'overfilled');
+  const { over, crowded } = slotCheck(meds);
   if (over.length > 0) throw new AppError('SLOT_OVERFILLED', { rounds: over });
-  return ROUND_KEYS.filter((r) => loads[r] === 'crowded');
+  return crowded;
 }
 
 interface Change { patientId: string; userId: string; replaces: MedicationRow | null; body: MedicationBody | null }

@@ -5,9 +5,15 @@ import { useLogout, useMe } from './api/hooks';
 import { m } from './messages';
 import { go, useRoute, type Route } from './router';
 import { Auth } from './screens/Auth';
+import { History } from './screens/History';
+import { InviteAccept } from './screens/InviteAccept';
+import { MedEdit } from './screens/MedEdit';
+import { Meds } from './screens/Meds';
 import { NotYet } from './screens/NotYet';
 import { Overview } from './screens/Overview';
 import { RoundDetail } from './screens/RoundDetail';
+import { Settings } from './screens/Settings';
+import { Urgent } from './screens/Urgent';
 import { Icon } from './ui/Icon';
 import { LoadError, Loading, ToastHost } from './ui/parts';
 
@@ -22,7 +28,7 @@ const TABS = [
 ] as const;
 
 const tabOf = (route: Route) => {
-  if (route.name === 'round' || route.name === 'urgent') return 'overview';
+  if (route.name === 'round' || route.name === 'urgent' || route.name === 'invite') return 'overview';
   if (route.name === 'med-edit' || route.name === 'refill') return 'meds';
   return route.name;
 };
@@ -31,7 +37,13 @@ function Screen({ route }: { route: Route }) {
   switch (route.name) {
     case 'overview': return <Overview />;
     case 'round': return <RoundDetail key={`${route.patientId}/${route.date}/${route.round}`} {...route} />;
-    default:
+    case 'urgent': return <Urgent key={route.patientId} patientId={route.patientId} />;
+    case 'meds': return <Meds patientId={route.patientId} />;
+    case 'med-edit': return <MedEdit key={`${route.patientId}/${route.id ?? 'new'}`} patientId={route.patientId} id={route.id} />;
+    case 'history': return <History patientId={route.patientId} />;
+    case 'settings': return <Settings patientId={route.patientId} />;
+    case 'invite': return <InviteAccept token={route.token} />;
+    case 'refill':
       return DemoRoutes ? <Suspense fallback={<Loading />}><DemoRoutes route={route} /></Suspense> : <NotYet />;
   }
 }

@@ -78,6 +78,7 @@ export const MembersResponseSchema = z.object({
   /** group members are known only by LINE display name */
   lineGroup: z.object({ name: z.string(), linkedAt: InstantSchema }).nullable(),
 });
+export type MembersResponse = z.infer<typeof MembersResponseSchema>;
 
 export const INVITE_DAYS = 7;
 
@@ -85,6 +86,7 @@ export const CreateInviteBodySchema = z.object({
   role: AppRoleSchema.default('caregiver'),
   relation: z.string().trim().max(40).optional(),
 });
+export type CreateInviteBody = z.input<typeof CreateInviteBodySchema>;
 export const InviteSchema = z.object({ url: z.url(), expiresAt: InstantSchema });
 
 /** Most patients one account can belong to (BRD 15 Q16); the overview is not paginated. */
