@@ -14,6 +14,8 @@ export const keys = {
   slots: (id: string) => ['slots', id] as const,
   refill: (id: string) => ['refill', id] as const,
   pairing: (pairingId: string) => ['pairing', pairingId] as const,
+  line: (id: string) => ['line', id] as const,
+  push: ['push'] as const,
 };
 
 /** Everything about one patient that a change can touch (rounds, meds, history, settings, members). */

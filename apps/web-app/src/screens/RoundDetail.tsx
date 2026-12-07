@@ -41,7 +41,15 @@ function Timeline({ p, r }: { p: Patient; r: RoundView }) {
             <li key={st.kind} className={cls}>
               <span className="t-time">{st.time}</span>
               <span className="t-dot" aria-hidden="true" />
-              <span className="t-text">{stepText(st, p, r.record?.claim?.active ?? false)}</span>
+              <span className="t-text">
+                {stepText(st, p, r.record?.claim?.active ?? false)}
+                {st.notifications.map((n, i) => (
+                  // one person can have several browsers, so the position keeps keys unique
+                  <span key={`${i}-${n.channel}`} className={`block small ${n.status === 'failed' ? 'danger' : 'muted'}`}>
+                    {t.sent(n.channel, n.recipientName, n.status)}
+                  </span>
+                ))}
+              </span>
             </li>
           );
         })}

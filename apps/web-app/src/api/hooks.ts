@@ -6,6 +6,8 @@ import {
 import type {
   AppDeviceCommand, DeviceClaimBody, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
 } from '@yajai/contract';
+import { currentEndpoint, pushSupport, subscribeBrowser, unsubscribeBrowser } from '../push';
+import type { LineCodeTarget } from './client';
 import { keys, patientScoped } from './keys';
 import { useApi } from './provider';
 
@@ -263,5 +265,59 @@ export function useRefillStep(id: string) {
     mutationFn: (v: { step: RefillStep; key: string }) => api.refillStep(id, v.step, v.key),
     onSuccess: (session) => qc.setQueryData(keys.refill(id), session),
     onSettled: changed,
+  });
+}
+
+/** `waitMs`: while a code is on screen, check often so the row turns "เชื่อมแล้ว" soon after the code is typed. */
+export function useLineStatus(id: string, waitMs?: number) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.line(id), queryFn: () => api.lineStatus(id), ...(waitMs ? { refetchInterval: waitMs } : {}) });
+}
+
+/** A new code per press: codes are one-time and expire in 10 minutes (FR-LINE-1). */
+export function useLineLinkCode() {
+  const api = useApi();
+  return useMutation({ mutationFn: (target: LineCodeTarget | null) => api.lineLinkCode(target) });
+}
+
+export function useUnlinkLineGroup(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => api.unlinkLineGroup(id, key),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: keys.line(id) }); void qc.invalidateQueries({ queryKey: keys.patients }); },
+  });
+}
+
+/** Push on this browser: whether the server offers it, what the browser can do, and whether it is on. */
+export function usePushState() {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.push,
+    queryFn: async () => {
+      const vapidKey = await api.vapidKey();
+      return { vapidKey, support: pushSupport(), endpoint: vapidKey ? await currentEndpoint() : null };
+    },
+  });
+}
+
+export function useEnablePush() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { vapidKey: string; key: string }) => api.savePushSubscription(await subscribeBrowser(v.vapidKey), v.key),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.push }),
+  });
+}
+
+export function useDisablePush() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (key: string) => {
+      const endpoint = await unsubscribeBrowser();
+      if (endpoint) await api.deletePushSubscription(endpoint, key);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.push }),
   });
 }

@@ -12,20 +12,27 @@ import {
 } from '../db/repositories/members';
 import { lockPatient } from '../db/repositories/patients';
 import type { Deps } from '../deps';
+import { groupOfPatient, linksOfOwners } from '../db/repositories/line';
 import { AppError } from '../errors';
+import { groupLabel } from './views';
 import { tokenHash } from '../http/session';
 
 type CreateInviteInput = z.output<typeof CreateInviteBodySchema>;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** LINE linking arrives in phase 4; until then no member can be linked. */
-const memberDto = (m: MemberRow, me: string): Member => ({
-  userId: m.userId, displayName: m.displayName, role: m.role, relation: m.relation, lineLinked: false, isMe: m.userId === me,
+const memberDto = (m: MemberRow, me: string, linked: ReadonlySet<string>): Member => ({
+  userId: m.userId, displayName: m.displayName, role: m.role, relation: m.relation, lineLinked: linked.has(m.userId), isMe: m.userId === me,
 });
 
 export async function membersOf(db: Db, patientId: string, me: string) {
-  return { items: (await listMembers(db, patientId)).map((m) => memberDto(m, me)), lineGroup: null };
+  const members = await listMembers(db, patientId);
+  const [links, group] = await Promise.all([linksOfOwners(db, 'user', members.map((m) => m.userId)), groupOfPatient(db, patientId)]);
+  const linked = new Set(links.map((l) => l.ownerId));
+  return {
+    items: members.map((m) => memberDto(m, me, linked)),
+    lineGroup: group ? { name: groupLabel(group) ?? '', linkedAt: group.linkedAt.toISOString() } : null,
+  };
 }
 
 /** Refuse when the user already belongs to the most patients one account may have. */

@@ -116,6 +116,9 @@ describe('linking (FR-LINE-1…3, FR-LINE-7)', () => {
     expect(c.botBasicId).toBe('@yajai-test');
     expect((await say(user(U.care), c.code)).join()).toContain('น้องเอ');
     expect((await status()).meLinked).toBe(true);
+    expect((await nongA.call({ method: 'GET', url: '/api/v1/auth/me' })).json()).toMatchObject({ lineLinked: true });
+    const members = (await nongA.call({ method: 'GET', url: `/api/v1/patients/${pid}/members` })).json() as { items: { isMe: boolean; lineLinked: boolean }[] };
+    expect(members.items.map((x) => [x.isMe, x.lineLinked])).toEqual(expect.arrayContaining([[true, true], [false, false]]));
     expect((await say(user(U.other), c.code)).join()).toContain('ไม่ถูกต้องหรือหมดอายุ');
   });
 

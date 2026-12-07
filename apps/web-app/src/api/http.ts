@@ -3,7 +3,7 @@ import {
   AcceptInviteResponseSchema, ActivityPageSchema, API_PREFIX, ApiErrorBodySchema, HistoryResponseSchema, IDEMPOTENCY_HEADER,
   InviteSchema, MedicationListSchema, PairingSchema, RefillResponseSchema, SlotsResponseSchema, MedicationSaveResponseSchema, MembersResponseSchema, MeSchema, OkSchema,
   PatientListSchema, PatientSchema, RoundActionResponseSchema, RoundDetailResponseSchema, SettingsSchema, TodayResponseSchema,
-  type DateKey, type RoundKey,
+  LineStatusSchema, LinkCodeResponseSchema, VapidKeyResponseSchema, type DateKey, type RoundKey,
 } from '@yajai/contract';
 import type { z } from 'zod';
 import { m } from '../messages';
@@ -117,4 +117,26 @@ export class HttpApiClient implements ApiClient {
   refillStep: ApiClient['refillStep'] = async (id, step, key) => (await this.send({
     method: 'POST', path: `/patients/${enc(id)}/refill/${step}`, schema: RefillResponseSchema, body: {}, headers: idem(key),
   })).session;
+  lineStatus: ApiClient['lineStatus'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/line`, schema: LineStatusSchema });
+  lineLinkCode: ApiClient['lineLinkCode'] = (target) => (target
+    ? this.send({ method: 'POST', path: `/patients/${enc(target.patientId)}/line/link-code`, schema: LinkCodeResponseSchema, body: { purpose: target.purpose } })
+    : this.send({ method: 'POST', path: '/me/line/link-code', schema: LinkCodeResponseSchema }));
+  unlinkLineGroup: ApiClient['unlinkLineGroup'] = async (id, key) => {
+    await this.send({ method: 'DELETE', path: `/patients/${enc(id)}/line/group`, schema: OkSchema, headers: idem(key) });
+  };
+  vapidKey: ApiClient['vapidKey'] = async () => {
+    try {
+      return (await this.send({ method: 'GET', path: '/push/vapid-key', schema: VapidKeyResponseSchema })).publicKey;
+    } catch (err) {
+      // 404: the server has no push keys (allowed outside production), so the app offers no push
+      if (err instanceof ApiError && err.code === 'NOT_FOUND') return null;
+      throw err;
+    }
+  };
+  savePushSubscription: ApiClient['savePushSubscription'] = async (body, key) => {
+    await this.send({ method: 'POST', path: '/push/subscriptions', schema: OkSchema, body, headers: idem(key) });
+  };
+  deletePushSubscription: ApiClient['deletePushSubscription'] = async (endpoint, key) => {
+    await this.send({ method: 'DELETE', path: '/push/subscriptions', schema: OkSchema, body: { endpoint }, headers: idem(key) });
+  };
 }

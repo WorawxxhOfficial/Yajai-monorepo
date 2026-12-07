@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { RoundDetailResponseSchema, TodayResponseSchema, type PushPayload } from '@yajai/contract';
 import { upsertLineLink, setPatientGroup } from '../src/db/repositories/line';
@@ -257,6 +257,18 @@ describe('sender (FR-LINE-8, FR-PUSH-3)', () => {
     expect(subs).toEqual([]);
     const [row] = await h.db.select().from(notifications).where(and(eq(notifications.patientId, pid), eq(notifications.step, 'device')));
     expect(row).toMatchObject({ status: 'failed', error: '410 gone' });
+  });
+
+  it('ticks on its own once started, and stops cleanly', async () => {
+    h.clock.set(D, '12:00');
+    worker.start(10);
+    worker.start(10); // a second start does nothing
+    await vi.waitFor(() => { expect(fresh()).toContain('push:yai'); }, { timeout: 5000 });
+    await worker.stop();
+    const before = h.outbox.outbox.length;
+    h.clock.set(D, '12:10');
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(h.outbox.outbox.length).toBe(before);
   });
 
   it('does not plan a patient another worker holds', async () => {
