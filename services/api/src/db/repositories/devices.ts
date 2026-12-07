@@ -125,3 +125,10 @@ export async function insertEvent(
   const rows = await tx.insert(deviceEvents).values(e).onConflictDoNothing().returning({ id: deviceEvents.id });
   return rows.length === 1;
 }
+
+/** Every device, for the operator's `pnpm list-devices`. A school project has tens, not thousands. */
+export const DEVICES_LIST_MAX = 1000;
+
+export async function listDevices(db: Db): Promise<DeviceRow[]> {
+  return db.select().from(devices).orderBy(asc(devices.id)).limit(DEVICES_LIST_MAX);
+}

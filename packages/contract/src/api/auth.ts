@@ -54,3 +54,10 @@ export const PasswordResetBodySchema = z.object({
 export type PasswordResetBody = z.infer<typeof PasswordResetBodySchema>;
 
 export const PasswordResetRequestBodySchema = z.object({ email: EmailSchema });
+
+/** Reset links last 1 hour and work once (FR-AUTH-4, BRD Q32). */
+export const PASSWORD_RESET_MINUTES = 60;
+
+/** A link made by another caregiver of the same team, to hand over in person or by chat. */
+export const PasswordResetLinkSchema = z.object({ url: z.string(), expiresAt: z.string() });
+export type PasswordResetLink = z.infer<typeof PasswordResetLinkSchema>;

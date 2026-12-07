@@ -3,7 +3,7 @@ import {
   AcceptInviteResponseSchema, ActivityPageSchema, API_PREFIX, ApiErrorBodySchema, HistoryResponseSchema, IDEMPOTENCY_HEADER,
   InviteSchema, MedicationListSchema, PairingSchema, RefillResponseSchema, SlotsResponseSchema, MedicationSaveResponseSchema, MembersResponseSchema, MeSchema, OkSchema,
   PatientListSchema, PatientSchema, RoundActionResponseSchema, RoundDetailResponseSchema, SettingsSchema, TodayResponseSchema,
-  LineStatusSchema, LinkCodeResponseSchema, VapidKeyResponseSchema, type DateKey, type RoundKey,
+  LineStatusSchema, LinkCodeResponseSchema, VapidKeyResponseSchema, AuthConfigSchema, PasswordResetLinkSchema, type DateKey, type RoundKey,
 } from '@yajai/contract';
 import type { z } from 'zod';
 import { m } from '../messages';
@@ -59,8 +59,20 @@ export class HttpApiClient implements ApiClient {
   register: ApiClient['register'] = (body) => this.send({ method: 'POST', path: '/auth/register', schema: MeSchema, body });
   login: ApiClient['login'] = (body) => this.send({ method: 'POST', path: '/auth/login', schema: MeSchema, body });
   logout = async () => { await this.send({ method: 'POST', path: '/auth/logout', schema: OkSchema }); };
+  authConfig = () => this.send({ method: 'GET', path: '/auth/config', schema: AuthConfigSchema });
+  requestPasswordReset: ApiClient['requestPasswordReset'] = async (email) => {
+    await this.send({ method: 'POST', path: '/auth/password-reset/request', schema: OkSchema, body: { email } });
+  };
+  resetPassword: ApiClient['resetPassword'] = async (body) => {
+    await this.send({ method: 'POST', path: '/auth/password-reset', schema: OkSchema, body });
+  };
   listPatients = async () => (await this.send({ method: 'GET', path: '/patients', schema: PatientListSchema })).items;
   createPatient: ApiClient['createPatient'] = (body) => this.send({ method: 'POST', path: '/patients', schema: PatientSchema, body });
+  updatePatient: ApiClient['updatePatient'] = (id, body, key) =>
+    this.send({ method: 'PATCH', path: `/patients/${enc(id)}`, schema: PatientSchema, body, headers: idem(key) });
+  deletePatient: ApiClient['deletePatient'] = async (id, confirmName, key) => {
+    await this.send({ method: 'DELETE', path: `/patients/${enc(id)}`, schema: OkSchema, body: { confirmName }, headers: idem(key) });
+  };
   today: ApiClient['today'] = (id) => this.send({ method: 'GET', path: `/patients/${enc(id)}/today`, schema: TodayResponseSchema });
   round: ApiClient['round'] = (id, date, round) =>
     this.send({ method: 'GET', path: roundPath(id, date, round), schema: RoundDetailResponseSchema });
@@ -72,6 +84,9 @@ export class HttpApiClient implements ApiClient {
   })).round;
   snooze: ApiClient['snooze'] = async (id, date, round, key) => (await this.send({
     method: 'POST', path: `${roundPath(id, date, round)}/snooze`, schema: RoundActionResponseSchema, body: {}, headers: idem(key),
+  })).round;
+  take: ApiClient['take'] = async (id, date, round, key) => (await this.send({
+    method: 'POST', path: `${roundPath(id, date, round)}/take`, schema: RoundActionResponseSchema, body: {}, headers: idem(key),
   })).round;
   ackUrgent: ApiClient['ackUrgent'] = async (id, lastMissedRound, key) => {
     await this.send({ method: 'POST', path: `/patients/${enc(id)}/urgent/ack`, schema: OkSchema, body: { lastMissedRound }, headers: idem(key) });
@@ -103,6 +118,9 @@ export class HttpApiClient implements ApiClient {
   removeMember: ApiClient['removeMember'] = async (id, userId, key) => {
     await this.send({ method: 'DELETE', path: `/patients/${enc(id)}/members/${enc(userId)}`, schema: OkSchema, headers: idem(key) });
   };
+  memberResetLink: ApiClient['memberResetLink'] = (id, userId) => this.send({
+    method: 'POST', path: `/patients/${enc(id)}/members/${enc(userId)}/password-reset`, schema: PasswordResetLinkSchema,
+  });
   claimDevice: ApiClient['claimDevice'] = (body) => this.send({ method: 'POST', path: '/devices/claim', schema: PairingSchema, body });
   pairing: ApiClient['pairing'] = (id) => this.send({ method: 'GET', path: `/pairing/${enc(id)}`, schema: PairingSchema });
   unpairDevice: ApiClient['unpairDevice'] = async (id, key) => {

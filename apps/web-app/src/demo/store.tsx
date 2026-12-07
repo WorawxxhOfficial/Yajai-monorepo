@@ -3,7 +3,7 @@
  * Only bundled in VITE_DEMO=1 builds.
  */
 import { useSyncExternalStore } from 'react';
-import { type DateKey, type EscalationSettings, type RoundKey, type Schedule, type SkipReason } from '@yajai/contract';
+import { type DateKey, type EscalationSettings, type RoundKey, type RoundOutcome, type Schedule, type SkipReason } from '@yajai/contract';
 import { dateKey } from '@yajai/domain';
 import { demoData } from './data';
 import { demoNow, recordOf } from './model';
@@ -29,6 +29,12 @@ export const demoActions = {
   }),
   skip: (pid: string, date: DateKey, r: RoundKey, reason: SkipReason) =>
     upsert({ patientId: pid, date, round: r, outcome: 'skipped', reason, at: iso(), by: ME, via: 'app' }),
+  taken: (pid: string, date: DateKey, r: RoundKey, outcome: RoundOutcome) =>
+    upsert({ patientId: pid, date, round: r, outcome, at: iso(), by: ME, via: 'device' }),
+  deletePatient: (pid: string) => demoData.set((d) => {
+    const patients = d.patients.filter((p) => p.id !== pid);
+    return { ...d, patients, meds: d.meds.filter((x) => x.patientId !== pid), activePatientId: patients[0]?.id ?? d.activePatientId };
+  }),
   confirmTaken: (pid: string, date: DateKey, r: RoundKey) =>
     upsert({ patientId: pid, date, round: r, outcome: 'confirmed', at: iso(), by: ME, via: 'app' }),
   ackUrgent: (pid: string, lastMissedId: string) =>

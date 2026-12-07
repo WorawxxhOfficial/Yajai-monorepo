@@ -5,7 +5,8 @@
 import type {
   ActivityItem, AppDeviceCommand, CreateInviteBody, DeviceClaimBody, Pairing, RefillSession, RefillStep, SlotsResponse, CreatePatientBody, DateKey, ErrorCode, HistoryResponse, LoginBody, Me, Medication,
   MedicationBody, MedicationSaveResponse, MembersResponse, Patient, RegisterBody, RoundDetailResponse, RoundKey, RoundView,
-  Settings, SettingsPatch, SkipReason, TodayResponse, LineStatus, LinkCodeResponse, PushSubscriptionBody,
+  Settings, SettingsPatch, SkipReason, TodayResponse, LineStatus, LinkCodeResponse, PushSubscriptionBody, AuthConfig, PasswordResetBody,
+  PasswordResetLink, UpdatePatientBody,
 } from '@yajai/contract';
 
 /** Every change carries a key made once per press, so a retry of that press is recorded once (FR-D2-4). */
@@ -19,14 +20,24 @@ export interface ApiClient {
   register: (body: RegisterBody) => Promise<Me>;
   login: (body: LoginBody) => Promise<Me>;
   logout: () => Promise<void>;
+  /** which sign-in buttons to show (FR-AUTH-2) */
+  authConfig: () => Promise<AuthConfig>;
+  /** sends a reset link over the user's LINE if linked; answers the same either way (FR-AUTH-4) */
+  requestPasswordReset: (email: string) => Promise<void>;
+  resetPassword: (body: PasswordResetBody) => Promise<void>;
   listPatients: () => Promise<Patient[]>;
   createPatient: (body: CreatePatientBody) => Promise<Patient>;
+  updatePatient: (patientId: string, body: UpdatePatientBody, idempotencyKey: Key) => Promise<Patient>;
+  /** FR-SET-5: the patient's name typed again */
+  deletePatient: (patientId: string, confirmName: string, idempotencyKey: Key) => Promise<void>;
   today: (patientId: string) => Promise<TodayResponse>;
   round: (patientId: string, date: DateKey, round: RoundKey) => Promise<RoundDetailResponse>;
   /** "กินแล้ว (ลืมกด)" or a backfill; the key makes retries safe (FR-D2-4) */
   confirm: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: Key) => Promise<RoundView>;
   skip: (patientId: string, date: DateKey, round: RoundKey, reason: SkipReason, idempotencyKey: Key) => Promise<RoundView>;
   snooze: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: Key) => Promise<RoundView>;
+  /** patient "รับยา": asks the device to dispense; the round closes when the device reports it (FR-P-2) */
+  take: (patientId: string, date: DateKey, round: RoundKey, idempotencyKey: Key) => Promise<RoundView>;
   ackUrgent: (patientId: string, lastMissedRound: string, idempotencyKey: Key) => Promise<void>;
   medications: (patientId: string) => Promise<Medication[]>;
   addMedication: (patientId: string, body: MedicationBody, idempotencyKey: Key) => Promise<MedicationSaveResponse>;
@@ -42,6 +53,8 @@ export interface ApiClient {
   createInvite: (patientId: string, body: CreateInviteBody) => Promise<InviteLink>;
   acceptInvite: (token: string, idempotencyKey: Key) => Promise<{ patientId: string }>;
   removeMember: (patientId: string, userId: string, idempotencyKey: Key) => Promise<void>;
+  /** a reset link for a teammate who forgot their password (FR-AUTH-4) */
+  memberResetLink: (patientId: string, userId: string) => Promise<PasswordResetLink>;
   /** claim code check; the device then waits 60 s for its button (FR-PAIR-1, FR-PAIR-2) */
   claimDevice: (body: DeviceClaimBody) => Promise<Pairing>;
   pairing: (pairingId: string) => Promise<Pairing>;

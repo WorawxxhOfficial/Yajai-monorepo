@@ -33,10 +33,13 @@ export const ERROR_CODES = [
   'DEVICE_LOCKED',
   'DEVICE_ALREADY_PAIRED',
   'DEVICE_OFFLINE',
+  'DEVICE_NOT_PAIRED',
+  'ROUND_NOT_IN_TRAY',
   'PAIRING_EXPIRED',
   'REFILL_NOT_ACTIVE',
   'REFILL_DEVICE_NOT_READY',
   'CONFIRM_NAME_MISMATCH',
+  'RESET_LINK_INVALID',
   'INTERNAL',
 ] as const;
 
@@ -73,10 +76,13 @@ export const ERROR_INFO: Record<ErrorCode, { status: number; message: string }> 
   DEVICE_LOCKED: { status: 429, message: 'ลองรหัสผิดหลายครั้งเกินไป กรุณารอ 1 ชั่วโมง' },
   DEVICE_ALREADY_PAIRED: { status: 409, message: 'เครื่องนี้จับคู่กับผู้ใช้ยาคนอื่นอยู่ ต้องยกเลิกการจับคู่ก่อน' },
   DEVICE_OFFLINE: { status: 409, message: 'เครื่องออฟไลน์อยู่ กรุณาตรวจสอบไฟและ Wi-Fi ของเครื่อง' },
+  DEVICE_NOT_PAIRED: { status: 409, message: 'ยังไม่ได้จับคู่เครื่องจ่ายยา' },
+  ROUND_NOT_IN_TRAY: { status: 409, message: 'ยารอบนี้ไม่ได้อยู่ในเครื่อง ให้ผู้ดูแลเติมยาก่อน' },
   PAIRING_EXPIRED: { status: 410, message: 'หมดเวลากดปุ่มที่เครื่อง กรุณาลองใหม่' },
   REFILL_NOT_ACTIVE: { status: 409, message: 'ไม่ได้อยู่ในโหมดเติมยา' },
   REFILL_DEVICE_NOT_READY: { status: 409, message: 'เครื่องยังหมุนไปไม่ถึงช่องนี้ กรุณารอสักครู่' },
   CONFIRM_NAME_MISMATCH: { status: 400, message: 'ชื่อที่พิมพ์ไม่ตรงกัน' },
+  RESET_LINK_INVALID: { status: 400, message: 'ลิงก์ตั้งรหัสผ่านใหม่ใช้ไม่ได้หรือหมดอายุแล้ว ขอลิงก์ใหม่ได้' },
   INTERNAL: { status: 500, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' },
 };
 

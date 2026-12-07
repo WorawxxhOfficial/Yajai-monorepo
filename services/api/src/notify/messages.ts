@@ -155,6 +155,12 @@ export function pushPayload(kind: PushKind, c: RoundContext): PushPayload {
   return { ...PUSH_TEXT[kind](c), url: roundUrl(c), tag: `${c.patientId}/${c.date}/${c.round}/${kind}` };
 }
 
+// ------------------------------------------------------------------ account
+
+/** FR-AUTH-4: the reset link goes only to the LINE chat linked to that account. */
+export const resetLinkMessage = (url: string, minutes: number): LineMessage[] =>
+  [plain(`ตั้งรหัสผ่านยาใจใหม่ได้ที่ลิงก์นี้ (ใช้ได้ครั้งเดียว ภายใน ${minutes} นาที)\n${url}\nถ้าไม่ได้ขอ ไม่ต้องทำอะไร`)];
+
 // ------------------------------------------------------------------ replies to webhook events
 
 export const replies = {

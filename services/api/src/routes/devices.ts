@@ -2,7 +2,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import {
   AppDeviceCommandBodySchema, DeviceClaimBodySchema, OkSchema, PairingParamsSchema, PairingSchema, PatientParamsSchema,
-  RefillResponseSchema, RefillStepSchema, SlotsResponseSchema,
+  RefillResponseSchema, RefillStepSchema, RoundActionResponseSchema, RoundParamsSchema, SlotsResponseSchema, TakeBodySchema,
 } from '@yajai/contract';
 import type { Db } from '../db/client';
 import type { Deps } from '../deps';
@@ -13,6 +13,7 @@ import { requireUser } from '../http/session';
 import { CommandQueue } from '../services/deviceCommands';
 import { appDeviceCommand, claimDevice, pairingStatus, unpairDevice } from '../services/pairing';
 import { refillState, refillStep, slots } from '../services/refill';
+import { requestTake } from '../services/roundActions';
 
 const RefillStepParamsSchema = PatientParamsSchema.extend({ step: RefillStepSchema });
 
@@ -53,6 +54,17 @@ export const deviceAppRoutes = (deps: Deps): FastifyPluginAsyncZod => async (app
     return withCommands(async (tx, q) => {
       await appDeviceCommand(deps, tx, q, user.id, req.params.id, req.body.type);
       return { ok: true as const };
+    }, (f) => idempotent(deps, req, user.id, 200, f));
+  });
+
+  app.post('/patients/:id/rounds/:date/:round/take', {
+    schema: { params: RoundParamsSchema, body: TakeBodySchema, response: { 200: RoundActionResponseSchema } },
+  }, async (req) => {
+    const user = await requireUser(deps, req);
+    const { id, date, round } = req.params;
+    return withCommands(async (tx, q) => {
+      const access = await requireAccess(tx, user.id, id, 'take');
+      return { round: await requestTake(deps, tx, q, { access, actor: { type: 'user', id: user.id }, date, round }) };
     }, (f) => idempotent(deps, req, user.id, 200, f));
   });
 

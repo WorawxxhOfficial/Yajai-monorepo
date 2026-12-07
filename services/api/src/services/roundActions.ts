@@ -5,16 +5,18 @@
  */
 import { roundId, type DateKey, type RoundKey, type RoundView as RoundViewDto, type SkipReason } from '@yajai/contract';
 import {
-  canAny, decideClaim, decideGroupConfirm, decideOutcome, decideSnooze, type ClaimFact, type Decision, type RoundView,
+  canAny, decideClaim, decideGroupConfirm, decideOutcome, decideSnooze, deviceOnline, type ClaimFact, type Decision, type RoundView,
 } from '@yajai/domain';
 import type { Db } from '../db/client';
 import { appendAudit } from '../db/repositories/audit';
 import type { PatientForUser } from '../db/repositories/patients';
-import { appendSnooze, lockRoundRecord, setRoundClaim, setRoundOutcome, type RoundRecordRow } from '../db/repositories/rounds';
+import { deviceOfPatient } from '../db/repositories/devices';
+import { appendSnooze, lockRoundRecord, roundRecordsBetween, setRoundClaim, setRoundOutcome, type RoundRecordRow } from '../db/repositories/rounds';
 import { userNames } from '../db/repositories/users';
 import type { Deps } from '../deps';
 import { AppError } from '../errors';
-import { buildView, loadContext, medsOfRound, sentBetween, toDto } from './rounds';
+import type { CommandQueue } from './deviceCommands';
+import { buildView, loadContext, medsOfRound, sentBetween, slotOfCycle, toDto } from './rounds';
 import { roundRecordDto, userIdsOf } from './views';
 
 interface Applied { row: RoundRecordRow; action: string; details: Record<string, unknown> }
@@ -116,6 +118,31 @@ export const groupConfirmRound = (deps: Deps, tx: Db, t: GroupTarget) => onLocke
   });
   return { row, action: 'round.confirm', details: { from: locked.outcome, to: row.outcome, claim: true } };
 });
+
+/**
+ * "รับยา" in patient mode (FR-P-1, FR-P-2): the device is told to dispense. Nothing is recorded yet; the outcome
+ * comes with the device's `dispensed` event, so the record always says when the pills really left the tray.
+ */
+export async function requestTake(deps: Deps, tx: Db, q: CommandQueue, t: PersonTarget & { actor: { type: 'user'; id: string } }): Promise<RoundViewDto> {
+  const now = deps.clock.now();
+  const ctx = await loadContext(tx, t.access, t.date);
+  if (medsOfRound(ctx, t.date, t.round).length === 0) throw new AppError('ROUND_HAS_NO_MEDS');
+  const pid = t.access.patient.id;
+  const [row] = (await roundRecordsBetween(tx, [pid], t.date, t.date)).filter((r) => r.round === t.round);
+  const decision = decideOutcome(buildView(ctx, now, t.date, t.round, row), 'take', now);
+  if (!decision.ok) throw new AppError(decision.code);
+  if (slotOfCycle(ctx.cycle, t.date, t.round) === null) throw new AppError('ROUND_NOT_IN_TRAY');
+  const device = await deviceOfPatient(tx, pid);
+  if (!device) throw new AppError('DEVICE_NOT_PAIRED');
+  if (!deviceOnline(device.lastSeenAt, now)) throw new AppError('DEVICE_OFFLINE');
+  await q.send(tx, device.id, 'dispense', { date: t.date, round: t.round });
+  await appendAudit(tx, {
+    actorType: 'user', actorId: t.actor.id, action: 'round.take_requested', targetType: 'round', targetId: `${pid}/${roundId(t.date, t.round)}`,
+    details: { device: device.id }, at: now,
+  });
+  const names = await userNames(tx, row ? userIdsOf([row]) : []);
+  return toDto(ctx, buildView(ctx, now, t.date, t.round, row), now, row, names, await sentBetween(tx, t.access.patient, t.date, t.date));
+}
 
 /**
  * The device dispensed a round's pills (event `dispensed`). The device is the truth about the dispense and

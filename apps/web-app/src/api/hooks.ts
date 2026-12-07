@@ -4,7 +4,7 @@ import {
   useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type QueryClient,
 } from '@tanstack/react-query';
 import type {
-  AppDeviceCommand, DeviceClaimBody, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
+  AppDeviceCommand, DeviceClaimBody, PasswordResetBody, UpdatePatientBody, RefillStep, CreateInviteBody, CreatePatientBody, DateKey, LoginBody, Me, MedicationBody, RegisterBody, RoundKey, SettingsPatch, SkipReason,
 } from '@yajai/contract';
 import { currentEndpoint, pushSupport, subscribeBrowser, unsubscribeBrowser } from '../push';
 import type { LineCodeTarget } from './client';
@@ -47,15 +47,56 @@ export function useLogout() {
   return useMutation({ mutationFn: () => api.logout(), onSettled: () => switchUser(qc, null) });
 }
 
-export function usePatients() {
+/** Static per server: fetched once per page load (FR-AUTH-2). */
+export function useAuthConfig() {
   const api = useApi();
-  return useQuery({ queryKey: keys.patients, queryFn: () => api.listPatients() });
+  return useQuery({ queryKey: keys.authConfig, queryFn: () => api.authConfig(), staleTime: Infinity });
+}
+
+export function useRequestPasswordReset() {
+  const api = useApi();
+  return useMutation({ mutationFn: (email: string) => api.requestPasswordReset(email) });
+}
+
+export function useResetPassword() {
+  const api = useApi();
+  const qc = useQueryClient();
+  // the server ends every session of that user; if it was this browser's, `me` now answers 401
+  return useMutation({ mutationFn: (body: PasswordResetBody) => api.resetPassword(body), onSuccess: () => qc.invalidateQueries({ queryKey: keys.me }) });
+}
+
+export function usePatients(enabled = true) {
+  const api = useApi();
+  return useQuery({ queryKey: keys.patients, queryFn: () => api.listPatients(), enabled });
 }
 
 export function useCreatePatient() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({ mutationFn: (b: CreatePatientBody) => api.createPatient(b), onSuccess: () => qc.invalidateQueries({ queryKey: keys.patients }) });
+}
+
+export function useUpdatePatient(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const changed = usePatientChanged(id);
+  return useMutation({
+    mutationFn: (v: { body: UpdatePatientBody; key: string }) => api.updatePatient(id, v.body, v.key),
+    onSettled: () => { changed(); void qc.invalidateQueries({ queryKey: keys.patients }); },
+  });
+}
+
+/** FR-SET-5: everything cached about the patient goes with it. */
+export function useDeletePatient(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { confirmName: string; key: string }) => api.deletePatient(id, v.confirmName, v.key),
+    onSuccess: () => {
+      qc.removeQueries({ predicate: patientScoped(id) });
+      void qc.invalidateQueries({ queryKey: keys.patients });
+    },
+  });
 }
 
 export function useTodayMany(ids: readonly string[]) {
@@ -85,7 +126,7 @@ function usePatientChanged(id: string) {
  * A round action. `key` is made once per press: a network retry of the same press is answered from the
  * server's stored result, so the action is recorded once.
  */
-export type RoundAction = { kind: 'confirm' } | { kind: 'snooze' } | { kind: 'skip'; reason: SkipReason };
+export type RoundAction = { kind: 'confirm' } | { kind: 'take' } | { kind: 'snooze' } | { kind: 'skip'; reason: SkipReason };
 
 export function useRoundAction(id: string, date: DateKey, round: RoundKey) {
   const api = useApi();
@@ -94,6 +135,7 @@ export function useRoundAction(id: string, date: DateKey, round: RoundKey) {
     mutationFn: ({ action, key }: { action: RoundAction; key: string }) => {
       switch (action.kind) {
         case 'confirm': return api.confirm(id, date, round, key);
+        case 'take': return api.take(id, date, round, key);
         case 'snooze': return api.snooze(id, date, round, key);
         case 'skip': return api.skip(id, date, round, action.reason, key);
       }
@@ -180,6 +222,11 @@ export function useRemoveMember(id: string) {
   const api = useApi();
   const changed = usePatientChanged(id);
   return useMutation({ mutationFn: (v: { userId: string; key: string }) => api.removeMember(id, v.userId, v.key), onSettled: changed });
+}
+
+export function useMemberResetLink(id: string) {
+  const api = useApi();
+  return useMutation({ mutationFn: (userId: string) => api.memberResetLink(id, userId) });
 }
 
 export function useAcceptInvite() {

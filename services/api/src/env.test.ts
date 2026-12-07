@@ -60,3 +60,13 @@ describe('field encryption (NFR-8)', () => {
     expect(() => fieldCipher(Buffer.alloc(16).toString('base64'))).toThrow('32 bytes');
   });
 });
+
+describe('env for Google sign-in (FR-AUTH-2)', () => {
+  it('is off without a client id, and needs id and secret together', () => {
+    expect(parseEnv(good).google).toBeNull();
+    expect(() => parseEnv({ ...good, GOOGLE_CLIENT_ID: 'id' })).toThrow('GOOGLE_CLIENT_SECRET');
+    expect(parseEnv({ ...good, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec' }).google).toEqual({
+      clientId: 'id', clientSecret: 'sec', redirectUri: `${good.PUBLIC_URL.replace(/\/$/, '')}/api/v1/auth/google/callback`,
+    });
+  });
+});

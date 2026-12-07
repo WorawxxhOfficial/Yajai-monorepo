@@ -407,3 +407,15 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   userAgent: text('user_agent'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('push_subscriptions_endpoint_unique').on(t.endpoint), index('push_subscriptions_user_idx').on(t.userId)]);
+
+/** Password reset links (FR-AUTH-4): sent over LINE or made by a teammate; only the hash is stored, one use. */
+export const passwordResets = pgTable('password_resets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  /** null when the user asked for it themselves (LINE) or an operator ran the script */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: instant('expires_at').notNull(),
+  usedAt: instant('used_at'),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('password_resets_token_unique').on(t.tokenHash), index('password_resets_user_idx').on(t.userId, t.createdAt)]);

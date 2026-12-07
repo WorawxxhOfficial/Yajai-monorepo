@@ -1,12 +1,12 @@
 /** D1 overview: one card per patient the caller looks after, ordered by what needs attention (FR-D1). */
+import { useEffect } from 'react';
 import type { TodayResponse } from '@yajai/contract';
 import { alertStage, fmtTime, offlineBanner, overviewRank, sortOverview, weekday, type AlertStage } from '@yajai/domain';
 import { useMe, usePatients, useTodayMany } from '../api/hooks';
 import { m } from '../messages';
-import { go } from '../router';
+import { go, redirect } from '../router';
 import { Icon } from '../ui/Icon';
 import { LoadError, Loading, PageHead, roundChipText } from '../ui/parts';
-import { AddPatient } from './AddPatient';
 
 type RoundDto = TodayResponse['rounds'][number];
 
@@ -121,14 +121,16 @@ export function Overview() {
   const ids = (patients.data ?? []).map((p) => p.id);
   const todays = useTodayMany(ids);
   const title = m.overview.hello(me.data?.displayName ?? '');
+  // not while refetching: a cached empty list may be about to gain the patient just joined or created
+  const empty = patients.data?.length === 0 && !patients.isFetching;
+  // a new account starts with onboarding (FR-ONB-1); replace, so "back" does not bounce between the two
+  useEffect(() => { if (empty) redirect('/add'); }, [empty]);
 
   if (patients.isPending) return <div className="screen"><PageHead title={title} /><Loading /></div>;
   if (patients.isError) {
     return <div className="screen"><PageHead title={title} /><LoadError message={patients.error.message} onRetry={() => void patients.refetch()} /></div>;
   }
-  if (ids.length === 0) {
-    return <div className="screen"><PageHead eyebrow={m.overview.eyebrow} title={title} /><p className="muted">{m.overview.empty}</p><AddPatient /></div>;
-  }
+  if (empty) return <div className="screen"><PageHead eyebrow={m.overview.eyebrow} title={title} /><Loading /></div>;
 
   const loaded = todays.flatMap((q) => (q.data ? [q.data] : []));
   const failed = todays.find((q) => q.isError);
@@ -143,6 +145,7 @@ export function Overview() {
       </div>
       {loaded.length < ids.length && !failed && <Loading />}
       <Banners list={loaded} />
+      <button type="button" className="link center block" onClick={() => go('/add')}>{m.addPatient.start}</button>
       <div className="quick3">
         <button type="button" className="quick" onClick={() => go('/meds')}><Icon name="pill" /><span>{m.overview.quick.meds}</span></button>
         <button type="button" className="quick" onClick={() => go('/history')}><Icon name="chart" /><span>{m.overview.quick.history}</span></button>

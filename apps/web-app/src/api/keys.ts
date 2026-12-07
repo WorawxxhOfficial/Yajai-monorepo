@@ -3,6 +3,7 @@ import type { DateKey, RoundKey } from '@yajai/contract';
 
 export const keys = {
   me: ['me'] as const,
+  authConfig: ['auth-config'] as const,
   patients: ['patients'] as const,
   today: (id: string) => ['today', id] as const,
   round: (id: string, date: DateKey, round: RoundKey) => ['round', id, date, round] as const,

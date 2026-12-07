@@ -71,3 +71,8 @@ export async function setPatientGroup(tx: Db, g: { patientId: string; lineGroupI
 export async function deleteLineGroup(tx: Db, lineGroupId: string): Promise<void> {
   await tx.delete(lineGroups).where(eq(lineGroups.lineGroupId, lineGroupId));
 }
+
+/** LINE chats linked to a patient have no foreign key (owner is user or patient), so they are removed by hand. */
+export async function deleteLinksOfOwner(tx: Db, ownerType: 'user' | 'patient', ownerId: string): Promise<void> {
+  await tx.delete(lineLinks).where(and(eq(lineLinks.ownerType, ownerType), eq(lineLinks.ownerId, ownerId)));
+}

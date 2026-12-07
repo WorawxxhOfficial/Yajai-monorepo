@@ -17,11 +17,25 @@ export async function register(page: Page, name: string, url = '/') {
   await page.getByRole('button', { name: m.auth.register, exact: true }).click();
 }
 
+/** Onboarding step 1 for someone the user looks after, then skip pairing and LINE (FR-ONB-1…4). */
 export async function addPatient(page: Page, name: string) {
+  await page.getByRole('button', { name: m.addPatient.other }).click();
   await page.getByLabel(m.addPatient.name).fill(name);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: m.addPatient.submit }).click();
   await expect(page.getByText(m.addPatient.done(name))).toBeVisible();
+  await page.getByRole('button', { name: m.addPatient.skip }).click();
+  await page.getByRole('button', { name: m.addPatient.finish }).click();
+  await expect(page.getByRole('heading', { name: name })).toBeVisible();
+}
+
+/** A caregiver's invite link for `role`, as a same-origin path. */
+export async function inviteLink(page: Page, role: 'caregiver' | 'patient'): Promise<string> {
+  await tab(page, m.nav.settings).click();
+  await page.getByRole('button', { name: m.settings.invite }).click();
+  await page.getByRole('button', { name: m.labels.role[role], exact: true }).click();
+  await page.getByRole('button', { name: m.settings.createInvite }).click();
+  return `/${new URL(await page.getByLabel(m.settings.inviteTitle).inputValue()).hash}`;
 }
 
 export const tab = (page: Page, label: string) => page.getByRole('navigation').getByRole('button', { name: label });

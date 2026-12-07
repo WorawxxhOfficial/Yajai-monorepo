@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { AppRole, Member, Patient } from '@yajai/contract';
 import { can, dateKey, fmtTime, weekday } from '@yajai/domain';
-import { useCreateInvite, useMembers, useRemoveMember } from '../api/hooks';
+import { useCreateInvite, useMemberResetLink, useMembers, useRemoveMember } from '../api/hooks';
 import type { InviteLink } from '../api/client';
 import { usePressKeys } from '../api/pressKey';
 import { m } from '../messages';
@@ -52,6 +52,25 @@ function InviteForm({ p }: { p: Patient }) {
   );
 }
 
+/** FR-AUTH-4: a teammate without LINE gets a one-time link from another caregiver, handed over in person or by chat. */
+function ResetLink({ p, x }: { p: Patient; x: Member }) {
+  const make = useMemberResetLink(p.id);
+  if (!make.data) {
+    return (
+      <>
+        <button type="button" className="link" disabled={make.isPending} onClick={() => make.mutate(x.userId)}>{t.resetLink}</button>
+        {make.error && <p className="danger small" role="alert">{make.error.message}</p>}
+      </>
+    );
+  }
+  return (
+    <div className="invite-link">
+      <p className="small">{t.resetReady(x.displayName)}</p>
+      <input readOnly value={make.data.url} aria-label={t.resetLink} onFocus={(e) => e.target.select()} />
+    </div>
+  );
+}
+
 function MemberRow({ p, x, manage }: { p: Patient; x: Member; manage: boolean }) {
   const remove = useRemoveMember(p.id);
   const keyFor = usePressKeys();
@@ -66,6 +85,7 @@ function MemberRow({ p, x, manage }: { p: Patient; x: Member; manage: boolean })
         <p className="strong">{x.displayName}{x.isMe ? m.common.you : ''}{x.relation ? <span className="muted"> · {x.relation}</span> : null}</p>
         <p className="muted small">{m.labels.role[x.role]} · {m.labels.roleRights[x.role]}</p>
         {remove.error && <p className="danger small" role="alert">{remove.error.message}</p>}
+        {manage && !x.isMe && <ResetLink p={p} x={x} />}
       </div>
       {manage && <button type="button" className="link danger" disabled={remove.isPending} onClick={press}>{t.remove}</button>}
     </li>
