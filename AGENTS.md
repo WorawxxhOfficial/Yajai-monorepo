@@ -1,30 +1,109 @@
 # AGENTS.md
 
-Guidance for AI coding agents (Claude Code, Codex, etc.) working in this repo.
+Guidance for AI coding agents (Claude Code, Codex, etc.) working in this repo. `CLAUDE.md` imports this file.
 
 ## Project
 
-YaJai (ยาใจ) is a student project: an ESP32 pill dispenser + mobile app + LINE bot that escalates missed doses
-to family. Source of truth for behaviour and dimensions: `YaJai_Project_Proposal_v1.0.pdf` (kept outside the repo).
-The team is three M.4 students and a teacher with no tech background; the software advisor owns the software side.
+YaJai (ยาใจ) is a student project: an ESP32 pill dispenser + web app (PWA) + LINE bot that escalates missed
+doses to family. The team is three M.4 students and a teacher with no tech background; the software advisor
+owns the software side.
+
+**Source of truth for behaviour: [`docs/BRD.md`](docs/BRD.md).** If code and the BRD disagree, the BRD wins.
+If the BRD does not cover a case, do not guess: add it to BRD section 15 (open questions) and ask.
+Hardware dimensions and pins: `YaJai_Project_Proposal_v1.0.pdf` section 8.4 (kept outside the repo).
 
 ## Layout
 
-- `apps/web-prototype` — React 19 + TypeScript (strict) + Vite + three.js. Team-facing prototype web.
-- `apps/web-app` — caregiver PWA (React + TS + Vite), mock data in localStorage, hash router, demo clock bar.
-- `packages/contract` — shared types for app, firmware contract (Firebase RTDB paths) and LINE bot.
-- `packages/domain` — pure rules: round timing, escalation ladder, slots, adherence. Unit-tested with vitest.
-  Screens must derive states from these functions, never hard-code them.
+- `apps/web-prototype` — React 19 + TS + Vite + three.js. Team-facing exploded view of the device.
+- `apps/web-app` — PWA for caregivers and patients. Today it runs on demo data; BRD phase 1+ moves it onto the API.
+- `packages/contract` — shared types and (from phase 0) zod schemas for the API and the device protocol.
+  `devicePaths()` is a leftover from the Firebase plan; BRD decision D2 replaces it with `/device/v1`.
+- `packages/domain` — pure business rules (BRD section 4). Unit-tested with vitest.
+- Planned (BRD 7.2): `services/api`, `firmware/yajai-online`, `deploy/`.
 
 ## Conventions
 
-- Package manager: pnpm workspaces. Run `pnpm build` before committing; it typechecks every app.
-- UI copy is Thai. Keep it plain and friendly; the audience is students and their teacher.
-- Fonts: `Inter Variable` for Latin, `Anuphan` for Thai glyphs (Inter has no Thai). Both come from @fontsource.
-- Colours: teal `#0E6A65`, warm cream background `#F6F2EA`, orange `#E07A2F` for state/selection, sun `#F2C14E`.
-- 3D scene units: 1 unit = 10 mm. Body is 22 × 15 × 22 units (220 × 220 × 150 mm).
-- Part data (names, specs, pins, roles) lives only in `src/exploded/parts.ts`. ESP32 pin numbers must match
-  section 8.4 of the proposal.
-- Keep the scene light enough for phones: avoid `transmission` materials and post-processing passes.
-- Respect `prefers-reduced-motion` (DeviceScene shortens tweens and disables auto-rotate).
-- Debug: open the page with `?debug` to get the scene instance on `window.__yajai`.
+- Package manager: pnpm workspaces (`pnpm@11.24.0`). Node 22 (`.nvmrc`).
+- UI copy is Thai, plain and friendly. All UI strings of an app live in one messages module.
+- Fonts: `Inter Variable` for Latin, `Anuphan` for Thai glyphs. Both from @fontsource.
+- Colours: teal `#0E6A65`, warm cream `#F6F2EA`, orange `#E07A2F` for state/selection, sun `#F2C14E`.
+- Time zone is always `Asia/Bangkok`. Dates are `YYYY-MM-DD` strings in Thai time; instants are ISO strings
+  or `timestamptz`.
+- Exploded view: 1 scene unit = 10 mm; part data only in `src/exploded/parts.ts`; no `transmission` materials
+  or post-processing; respect `prefers-reduced-motion`; `?debug` exposes `window.__yajai`.
+
+## No Bad Seed
+
+Every line here becomes a pattern later agents copy. Build it right the first time.
+
+### Project table
+
+| | |
+|---|---|
+| Base branch | `main` (work on a feature branch, open a PR) |
+| Install | `pnpm install --frozen-lockfile` |
+| Lint | `pnpm lint` (zero warnings) |
+| Type check | `pnpm typecheck` |
+| Test | `pnpm test` |
+| Build | `pnpm build` |
+| Everything | `pnpm check` (run before every commit) |
+| Review gate | `scripts/no-bad-seed/codex-gate.sh --uncommitted` |
+
+### Golden references (follow their structure; do not copy a file just because it is nearby)
+
+| Kind of work | Reference |
+|---|---|
+| Business rule | `packages/domain/src/rounds.ts` + `packages/domain/src/domain.test.ts` |
+| Invariant / "can't be missing" | `required()` in `packages/domain/src/assert.ts` (never the `!` operator) |
+| Shared type or constant | `packages/contract/src/index.ts` |
+| Screen | `apps/web-app/src/screens/RoundDetail.tsx` (derives every state from `@yajai/domain`) |
+| API route, DB access, worker, notifier, device endpoint | **None yet.** BRD phase 1 creates them; the advisor approves every line before the pattern is reused. Add them to this table when approved. |
+
+### One way to do each job
+
+| Job | The one way |
+|---|---|
+| Business rules | functions in `packages/domain`; never re-implemented in screens, routes or SQL |
+| Validation of outside input | zod schemas in `packages/contract`, used by both client and server |
+| Server data access | Drizzle in `services/api/src/db` repositories; no raw SQL strings outside them |
+| Client data fetching | the single `ApiClient` + TanStack Query hooks; no `fetch` in components |
+| Sending LINE / Web Push | the `Notifier` interface; never call the LINE SDK from routes |
+| Config / secrets | env parsed once by a zod schema at start-up; never `process.env` elsewhere |
+| Errors to the client | `{ error: { code, message, details } }` with `code` from the contract enum |
+| Logging | the Fastify/pino logger with request id; `console.warn/error` only in browser code |
+| Time | helpers in `packages/domain/src/time.ts`; never `new Date()` inside a rule (pass `now` in) |
+| Demo data | only behind `VITE_DEMO=1` via the demo `ApiClient`; never in a production path |
+
+If the existing way is wrong, stop and propose replacing it everywhere. Never add a second way.
+
+### While writing
+
+- No silent failures: no empty `catch`, no swallowed promise errors, no `!`, `as any`, `@ts-ignore`,
+  `eslint-disable` without a reason on the same line.
+- Validate every outside input (HTTP body, query, params, LINE webhook, device events, env, localStorage).
+  Handle every error result.
+- Check permissions on every API endpoint, server side (BRD 9.4). Hiding a button is not access control.
+- No unbounded work in hot paths: bounded loops, no N+1 queries, paginated lists, indexed lookups.
+- Functions about 60 lines or less (lint warns at 80; components at 140 because of JSX); honest names.
+- No dead or commented-out code, no placeholder data in production paths, no TODO without an issue link.
+- Never edit a test to make it pass; never loosen lint, type, or coverage settings.
+- Never log secrets, tokens, passwords, or health notes.
+
+### Tests, in the same change
+
+- Unit test for every rule and every edge case listed in the BRD.
+- Bug fix: a regression test that fails on the old code.
+- Property/invariant tests for permissions, state machines (round outcomes), slot arithmetic and caps.
+- Integration test (PGlite) whenever DB, worker, webhook or device protocol is touched.
+- e2e (Playwright) for user flows, at 390 px and 1280 px wide.
+
+### Bug found: pull the whole plant
+
+Root cause → search the repo for every copy of the same pattern → fix them all in this change → add a test
+or lint rule so it cannot come back → write cause, why checks missed it, and where else it was found in the PR.
+
+### Before saying done
+
+Run `pnpm check`, then the review gate. Fix every P0/P1 the gate reports (max 3 rounds). If Codex is not
+available, review the diff yourself with `scripts/no-bad-seed/review-prompt.md` and say plainly that no
+Codex review ran. Never say "done", "tested" or "verified" for anything you did not actually run.

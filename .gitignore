@@ -7,3 +7,6 @@ dist/
 .env.*
 !.env.example
 coverage/
+
+# review gate output
+.no-bad-seed/

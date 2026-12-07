@@ -12,12 +12,15 @@ export type Route =
   | { name: 'history' }
   | { name: 'settings' };
 
+const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const isRoundKey = (v: string): v is RoundKey => (ROUND_KEYS as readonly string[]).includes(v);
+
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   switch (parts[0]) {
     case 'round':
-      if (parts.length === 4 && ROUND_KEYS.includes(parts[3] as RoundKey)) {
-        return { name: 'round', patientId: parts[1], date: parts[2], round: parts[3] as RoundKey };
+      if (parts.length === 4 && DATE_KEY.test(parts[2]) && isRoundKey(parts[3])) {
+        return { name: 'round', patientId: parts[1], date: parts[2], round: parts[3] };
       }
       return { name: 'overview' };
     case 'urgent': return { name: 'urgent', patientId: parts[1] ?? '' };

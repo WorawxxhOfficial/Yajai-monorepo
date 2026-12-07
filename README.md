@@ -17,6 +17,12 @@ packages/
 
 แผนถัดไป: `apps/mobile` (Expo), `services/server` (ตัวจับเวลา + LINE webhook บนเซิร์ฟเวอร์ Linux), `firmware/` (ESP32)
 
+## เอกสาร
+
+- [`docs/BRD.md`](docs/BRD.md) ความต้องการของระบบทั้งหมด (แหล่งความจริงของพฤติกรรม)
+- [`AGENTS.md`](AGENTS.md) กฎการเขียนโค้ดสำหรับคนและ AI (No Bad Seed)
+- [`docs/prompts/build-yajai.md`](docs/prompts/build-yajai.md) prompt สำหรับให้ Claude Code สร้างระบบต่อทีละเฟส
+
 ## เริ่มใช้งาน
 
 ต้องมี Node 20 ขึ้นไป และ pnpm (`corepack enable` จะติดตั้ง pnpm ตามเวอร์ชันที่กำหนดไว้ใน `package.json`)
@@ -26,6 +32,8 @@ pnpm install
 pnpm dev          # เปิดเว็บต้นแบบที่ http://localhost:5173
 pnpm dev:app      # เปิดเว็บแอปผู้ดูแลที่ http://localhost:5180
 pnpm test         # รัน unit test ของกติกา
+pnpm lint         # ตรวจรูปแบบโค้ด
+pnpm check        # lint + typecheck + test + build (รันก่อน commit ทุกครั้ง)
 pnpm build        # typecheck + build ทุกแอป
 pnpm preview      # เปิดไฟล์ที่ build แล้ว
 ```

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { required } from '@yajai/domain';
 
 /** Colour palette shared by the 3D model. */
 export const COLORS = {
@@ -53,7 +54,7 @@ export const glassMat = () =>
 export function pcbTexture(mask: string, trace: string, seed = 1): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 288;
-  const x = c.getContext('2d')!;
+  const x = required(c.getContext('2d'), 'texture 2D context');
   x.fillStyle = mask; x.fillRect(0, 0, c.width, c.height);
   let s = seed * 9301;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -80,7 +81,7 @@ export const pcbMat = (mask: string, trace: string, seed: number) =>
 /** Speaker grille texture. */
 export function grilleTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d')!;
+  const x = required(c.getContext('2d'), 'texture 2D context');
   x.fillStyle = '#2A3634'; x.beginPath(); x.arc(128, 128, 128, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#0B1211';
   for (let y = 18; y < 256; y += 24) for (let px = 18; px < 256; px += 24) {
@@ -92,7 +93,7 @@ export function grilleTexture(): THREE.CanvasTexture {
 /** QR-style sticker for the back panel (decorative, not a real code). */
 export function qrTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d')!;
+  const x = required(c.getContext('2d'), 'texture 2D context');
   x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#1E3A37';
   for (let y = 0; y < 16; y++) for (let k = 0; k < 16; k++) if ((k * 7 + y * 13 + k * y) % 5 < 2) x.fillRect(k * 8, y * 8, 8, 8);
   for (const [px, py] of [[0, 0], [96, 0], [0, 96]]) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { required } from '@yajai/domain';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -356,7 +357,7 @@ export class DeviceScene {
       v.set(...p.anchor).addScaledVector(new THREE.Vector3(...p.off), this.explode);
       if (p.id === 'shell') v.x -= 14 * this.explode;
       v.project(this.camera);
-      const el = this.pins.get(p.id)!;
+      const el = required(this.pins.get(p.id), `pin element ${p.id}`);
       const outside = ['front', 'lid', 'tray', 'shell'].includes(p.id);
       const hidden = this.busy || v.z > 1 || (this.explode < 0.35 && !outside && !this.xray);
       el.classList.toggle('hide', hidden);
@@ -595,7 +596,7 @@ export class DeviceScene {
     g.add(this.mesh(this.rbox(22, 7.8, 0.45, 0.18), shellMat(), 'front', [0, 10.8, 10.9]));
     g.add(this.mesh(this.rbox(6.6, 3.6, 0.22, 0.12), plasticMat(0x172120, { roughness: 0.2, clearcoat: 1 }), 'front', [-4.8, 11.9, 11.15]));
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
-    this.screenCtx = cv.getContext('2d')!;
+    this.screenCtx = required(cv.getContext('2d'), 'device screen 2D context');
     this.screenTex = new THREE.CanvasTexture(cv);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
     const scr = this.mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: this.screenTex, toneMapped: false }), 'front', [-4.8, 11.9, 11.27]);
